@@ -136,7 +136,7 @@ function invalidate(...tabs) {
 /* ---------- state ---------- */
 const S = {
   me: null, users: {}, partner: null,
-  settings: {}, msgs: [], countdowns: [], bucket: [], memories: [], letters: [], pings: [], games: {},
+  settings: {}, msgs: [], countdowns: [], bucket: [], memories: [], memoriesDeleted: [], letters: [], pings: [], games: {},
   tab: localStorage.getItem("tab") || "home",
   replyTo: null,
   datesTab: "counts", letterTab: "inbox", memView: "grid", memFilter: "all",
@@ -222,7 +222,7 @@ function teardown() {
   if (ADM.el) closeAdmin();
   unsubs.splice(0).forEach((u) => { try { u(); } catch (_) {} });
   timers.forEach(clearInterval); timers = [];
-  S.users = {}; S.partner = null; S.msgs = []; S.memories = []; S.letters = [];
+  S.users = {}; S.partner = null; S.msgs = []; S.memories = []; S.memoriesDeleted = []; S.letters = [];
   S.countdowns = []; S.bucket = []; S.pings = []; S.games = {}; S.settings = {};
 }
 
@@ -286,8 +286,10 @@ function startApp() {
     invalidate("dates");
   });
   sub(collection(db, "memories"), (snap) => {
-    S.memories = snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }))
+    const all = snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }))
       .sort((a, b) => (b.date || "").localeCompare(a.date || "") || (ts(b.createdAt) || 0) - (ts(a.createdAt) || 0));
+    S.memories = all.filter((m) => !m.deleted);
+    S.memoriesDeleted = all.filter((m) => m.deleted);
     invalidate("home", "memories");
   });
   sub(collection(db, "letters"), (snap) => {
@@ -369,7 +371,7 @@ $("#tabbar").addEventListener("click", (e) => {
 
 function updateBadges() {
   if (!S.me) return;
-  const unread = S.msgs.filter((m) => m.from !== S.me.uid && !(m.readBy || []).includes(S.me.uid)).length;
+  const unread = S.msgs.filter((m) => !m.deleted && m.from !== S.me.uid && !(m.readBy || []).includes(S.me.uid)).length;
   const cb = $("#chatBadge");
   cb.hidden = !(unread && S.tab !== "chat");
   cb.textContent = unread > 9 ? "9+" : unread;
@@ -570,6 +572,9 @@ actions.openSettings = () => {
     ${uses("cloudinary") ? `<div class="row gap"><label class="field grow"><span>Cloudinary cloud name</span><input id="sCloud" autocomplete="off" value="${esc(S.settings.cloudName || "")}"></label><label class="field grow"><span>Upload preset</span><input id="sPreset" autocomplete="off" value="${esc(S.settings.cloudPreset || "")}"></label></div>` : ""}
     <button class="btn primary block" id="sSave">Save</button>
     <hr>
+    <div class="set-row"><div><b>App passcode</b><small>${lockInfo() ? "On for this device" : "Ask for a code when this device opens the app"}</small></div><button class="btn small" id="sLock">${lockInfo() ? "Change" : "Set"}</button></div>
+    ${lockInfo() ? `<label class="field"><span>Lock after leaving the app for</span><select id="sLockDelay">${[[15, "15 seconds"], [60, "1 minute"], [300, "5 minutes"], [900, "15 minutes"]].map(([v, l]) => `<option value="${v}" ${Number(localStorage.getItem(LOCK_DELAY_KEY) || 60) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label><button class="btn ghost small" id="sLockNow">Lock now</button>` : ""}
+    <hr>
     <div class="set-row"><div><b>Notifications</b><small>${notifState === "granted" ? "On for this device" : notifState === "denied" ? "Blocked in your browser settings" : notifState === "unsupported" ? "Not supported here" : "Get nudges from your love"}</small></div>
       ${notifState === "default" ? '<button class="btn small" id="sNotif">Enable</button>' : ""}</div>
     ${!standalone && deferredInstall ? '<div class="set-row"><div><b>Install the app</b><small>Add it to your home screen</small></div><button class="btn small" id="sInstall">Install</button></div>' : ""}
@@ -589,6 +594,9 @@ actions.openSettings = () => {
         writes.push(upSettings({ startDate: start || deleteField(), ...extra }));
         await Promise.all(writes); toast("Saved 💜"); close();
       };
+      $("#sLock", w).onclick = () => { close(); setTimeout(lockSheet, 280); };
+      const ld = $("#sLockDelay", w); if (ld) ld.onchange = () => { try { localStorage.setItem(LOCK_DELAY_KEY, ld.value); } catch (_) {} };
+      const ln = $("#sLockNow", w); if (ln) ln.onclick = () => { close(); setTimeout(showLock, 260); };
       const n = $("#sNotif", w); if (n) n.onclick = async () => { await enablePush(); close(); };
       const i = $("#sInstall", w); if (i) i.onclick = async () => { deferredInstall.prompt(); deferredInstall = null; close(); };
       $("#sOut", w).onclick = async () => { close(); await signOut(auth); };
@@ -621,6 +629,7 @@ function renderChatHead() {
 
 function bubbleHTML(m, i) {
   const mine = m.from === S.me.uid;
+  if (m.deleted) return `<div class="msg ${mine ? "mine" : "theirs"}" id="m-${m.id}"><div class="bubble gone">🚫 Message deleted<span class="meta">${fmtTime(m.createdAt)}</span></div></div>`;
   const prev = S.msgs[i - 1];
   const grouped = prev && prev.from === m.from && sameDay(prev.createdAt, m.createdAt) && m.createdAt - prev.createdAt < 120000;
   const counts = {};
@@ -663,7 +672,7 @@ function scrollChat(instant) {
 
 async function markRead() {
   if (!S.me || document.hidden || S.tab !== "chat") return;
-  const unread = S.msgs.filter((m) => m.from !== S.me.uid && !(m.readBy || []).includes(S.me.uid) && !m.pending);
+  const unread = S.msgs.filter((m) => !m.deleted && m.from !== S.me.uid && !(m.readBy || []).includes(S.me.uid) && !m.pending);
   if (!unread.length) return;
   try {
     const batch = writeBatch(db);
@@ -713,7 +722,7 @@ async function reactTo(id, emoji) {
 }
 
 actions.msgMenu = (t) => {
-  const m = S.msgs.find((x) => x.id === t.dataset.id); if (!m) return;
+  const m = S.msgs.find((x) => x.id === t.dataset.id); if (!m || m.deleted) return;
   const mine = m.from === S.me.uid;
   haptic(8);
   openSheet("", `
@@ -728,7 +737,7 @@ actions.msgMenu = (t) => {
         renderReplyBar(); close(); $("#chatInput").focus();
       };
       const c = $("#mCopy", w); if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(m.text); toast("Copied"); } catch (_) {} close(); };
-      const d = $("#mDel", w); if (d) d.onclick = async () => { close(); try { await deleteDoc(doc(db, "chat", m.id)); } catch (_) { toast("Couldn't delete"); } };
+      const d = $("#mDel", w); if (d) d.onclick = async () => { close(); try { await updateDoc(doc(db, "chat", m.id), { deleted: true, deletedAt: serverTimestamp(), deletedBy: S.me.uid }); } catch (_) { toast("Couldn't delete"); } };
     }, { compact: true });
 };
 
@@ -1598,7 +1607,7 @@ function renderLB() {
   const isMem = !!m.id;
   const by = isMem && m.by ? nm(m.by) : "";
   $("#lightbox").innerHTML = `
-    <div class="lb-top"><span class="lb-count">${LB.list.length > 1 ? `${LB.i + 1} / ${LB.list.length}` : ""}</span><button class="lb-btn" data-act="lbClose" aria-label="Close">×</button></div>
+    <div class="lb-top"><span class="lb-count">${LB.list.length > 1 ? `${LB.i + 1} / ${LB.list.length}` : ""}</span><div class="lb-tr">${m.type !== "video" ? '<button class="lb-btn" data-act="lbZoom" aria-label="Zoom in or out" title="Zoom">⤢</button>' : ""}<button class="lb-btn" data-act="lbClose" aria-label="Close">×</button></div></div>
     <div class="lb-stage">
       ${m.type === "video" ? `<video src="${esc(m.url)}" controls playsinline autoplay></video>` : `<img src="${esc(m.url)}" alt="${esc(m.caption || "")}">`}
       ${LB.list.length > 1 ? `<button class="lb-nav prev" data-act="lbPrev" aria-label="Previous">‹</button><button class="lb-nav next" data-act="lbNext" aria-label="Next">›</button>` : ""}
@@ -1609,9 +1618,12 @@ function renderLB() {
         <button class="lb-btn ${m.fav ? "on" : ""}" data-act="lbFav" aria-label="Favorite">${m.fav ? "♥" : "♡"}</button>
         <button class="lb-btn" data-act="lbEdit" aria-label="Edit">✎</button>
         <a class="lb-btn" href="${esc(m.url)}" target="_blank" rel="noopener" aria-label="Open original">⤓</a>
-        <button class="lb-btn" data-act="lbDel" aria-label="Delete">🗑</button>
       </div></div>` : ""}`;
+  $("#lightbox").classList.toggle("nopanel", !isMem);
   const st = $(".lb-stage");
+  if (LB.zoom) st.classList.add("zoomed");
+  const im = $("img", st);
+  if (im) im.addEventListener("click", () => actions.lbZoom());
   let x0 = null;
   st.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
   st.addEventListener("touchend", (e) => {
@@ -1621,8 +1633,9 @@ function renderLB() {
   });
 }
 actions.lbClose = closeLightbox;
-actions.lbNext = () => { if (LB.list.length > 1) { LB.i = (LB.i + 1) % LB.list.length; renderLB(); } };
-actions.lbPrev = () => { if (LB.list.length > 1) { LB.i = (LB.i - 1 + LB.list.length) % LB.list.length; renderLB(); } };
+actions.lbNext = () => { if (LB.list.length > 1) { LB.i = (LB.i + 1) % LB.list.length; LB.zoom = false; renderLB(); } };
+actions.lbPrev = () => { if (LB.list.length > 1) { LB.i = (LB.i - 1 + LB.list.length) % LB.list.length; LB.zoom = false; renderLB(); } };
+actions.lbZoom = () => { LB.zoom = !LB.zoom; const st = $(".lb-stage"); if (st) st.classList.toggle("zoomed", LB.zoom); };
 actions.lbFav = async () => {
   const m = LB.list[LB.i];
   await updateDoc(doc(db, "memories", m.id), { fav: !m.fav });
@@ -1646,22 +1659,6 @@ function editMemorySheet(m, after) {
       };
     });
 }
-actions.lbDel = () => {
-  const m = LB.list[LB.i];
-  openSheet("Delete this memory?", `<p class="muted center">It will be removed for both of you.</p><div class="row gap"><button class="btn ghost grow" id="no">Keep it</button><button class="btn danger grow" id="yes">Delete</button></div>`,
-    (w, close) => {
-      $("#no", w).onclick = close;
-      $("#yes", w).onclick = async () => {
-        close();
-        try {
-          await deleteDoc(doc(db, "memories", m.id));
-          if (m.provider === "firebase" && m.path && storage) deleteObject(sref(storage, m.path)).catch(() => {});
-          LB.list = LB.list.filter((x) => x.id !== m.id);
-          if (!LB.list.length) closeLightbox(); else { LB.i = Math.min(LB.i, LB.list.length - 1); renderLB(); }
-        } catch (e) { toast("Couldn't delete"); }
-      };
-    }, { compact: true });
-};
 document.addEventListener("keydown", (e) => {
   if (!$("#lightbox").classList.contains("open")) return;
   if (e.key === "Escape") closeLightbox();
@@ -1673,7 +1670,7 @@ document.addEventListener("keydown", (e) => {
 /* =====================================================================
    MEMORIES ADMIN  (manage / bulk-edit everything in one place)
    ===================================================================== */
-const ADM = { el: null, q: "", album: "all", type: "all", fav: false, sort: "new", sel: new Set() };
+const ADM = { view: "memories", el: null, q: "", album: "all", type: "all", fav: false, sort: "new", sel: new Set() };
 
 async function run(fn, okMsg) {
   try { await fn(); if (okMsg) toast(okMsg); }
@@ -1710,6 +1707,17 @@ function admRow(m) {
 }
 function renderAdmin() {
   if (!ADM.el) return;
+  const delItems = admDeletedItems();
+  $("#admTabM", ADM.el).classList.toggle("on", ADM.view !== "deleted");
+  const dt = $("#admTabD", ADM.el);
+  dt.classList.toggle("on", ADM.view === "deleted");
+  dt.textContent = `Deleted${delItems.length ? ` (${delItems.length})` : ""}`;
+  $(".adm-body", ADM.el).classList.toggle("deleted-view", ADM.view === "deleted");
+  if (ADM.view === "deleted") {
+    $("#admStats", ADM.el).textContent = delItems.length ? `${delItems.length} deleted` : "";
+    $("#admDeleted", ADM.el).innerHTML = admDeletedHTML(delItems);
+    return;
+  }
   const all = S.memories, ids = new Set(all.map((m) => m.id));
   [...ADM.sel].forEach((id) => { if (!ids.has(id)) ADM.sel.delete(id); });
   const albums = {};
@@ -1732,18 +1740,41 @@ function renderAdmin() {
 }
 function closeAdmin() {
   if (!ADM.el) return;
-  const el = ADM.el; ADM.el = null; ADM.sel.clear();
+  const el = ADM.el; ADM.el = null; ADM.sel.clear(); ADM.view = "memories";
   el.classList.remove("in"); setTimeout(() => el.remove(), 250);
   if (!$("#lightbox").classList.contains("open")) document.body.classList.remove("noscroll");
 }
 actions.closeAdmin = closeAdmin;
+let adminUntil = 0;
+const adminPass = () => String(APP.adminPassword || "jay").trim().toLowerCase();
+function askAdminPass(then) {
+  openSheet("Admin", `
+    <p class="muted small">Enter the admin password to manage memories and deleted items.</p>
+    <label class="field"><span>Password</span><input id="admPass" type="password" autocomplete="off" autocapitalize="off" placeholder="Admin password"></label>
+    <p class="error" id="admErr"></p>
+    <button class="btn primary block" id="admGo">Unlock</button>`,
+    (w, close) => {
+      const go = () => {
+        if ($("#admPass", w).value.trim().toLowerCase() === adminPass()) { adminUntil = Date.now() + 10 * 60000; close(); setTimeout(then, 260); }
+        else { $("#admErr", w).textContent = "Wrong password."; haptic([20, 40, 20]); }
+      };
+      $("#admGo", w).onclick = go;
+      $("#admPass", w).addEventListener("keydown", (e) => e.key === "Enter" && go());
+      setTimeout(() => $("#admPass", w).focus(), 300);
+    }, { compact: true });
+}
 actions.openAdmin = () => {
+  if (ADM.el) return;
+  if (Date.now() < adminUntil) openAdminReal(); else askAdminPass(openAdminReal);
+};
+function openAdminReal() {
   if (ADM.el) return;
   ADM.sel.clear();
   const el = document.createElement("div");
   el.className = "admin";
   el.innerHTML = `
     <div class="adm-head"><button class="icon-btn" data-act="closeAdmin" aria-label="Close">←</button><h2>Manage memories</h2><span class="adm-stats" id="admStats"></span></div>
+    <div class="adm-tabs"><div class="seg"><button id="admTabM" class="on" data-act="admView" data-k="memories">Memories</button><button id="admTabD" data-act="admView" data-k="deleted">Deleted</button></div></div>
     <div class="adm-body">
       <aside class="adm-side"><div class="card"><div class="card-title">Albums</div><div class="adm-albums" id="admAlbums"></div></div></aside>
       <section class="adm-main">
@@ -1755,6 +1786,7 @@ actions.openAdmin = () => {
         </div>
         <div class="adm-bulk" id="admBulk"></div>
         <div id="admList"></div>
+        <div id="admDeleted" class="adm-deleted"></div>
       </section>
     </div>`;
   document.body.append(el); ADM.el = el;
@@ -1765,7 +1797,8 @@ actions.openAdmin = () => {
   $("#admSort", el).value = ADM.sort; $("#admSort", el).addEventListener("change", (e) => { ADM.sort = e.target.value; renderAdmin(); });
   $("#admFav", el).checked = ADM.fav; $("#admFav", el).addEventListener("change", (e) => { ADM.fav = e.target.checked; renderAdmin(); });
   renderAdmin();
-};
+}
+actions.admView = (t) => { ADM.view = t.dataset.k; renderAdmin(); };
 actions.admAlbum = (t) => { ADM.album = t.dataset.k; renderAdmin(); };
 actions.admSel = (t) => { t.checked ? ADM.sel.add(t.dataset.id) : ADM.sel.delete(t.dataset.id); renderAdmin(); };
 actions.admSelAll = (t) => {
@@ -1814,26 +1847,71 @@ actions.admBulkEdit = () => {
 
 function deleteMemories(ids) {
   if (!ids.length) return;
-  openSheet(`Delete ${ids.length} ${ids.length > 1 ? "memories" : "memory"}?`,
-    `<p class="muted center">They'll be removed for both of you. Files hosted on dbimg, imgbb or Cloudinary stay in that account; delete them there if you want them gone.</p>
+  openSheet(`Move ${ids.length} ${ids.length > 1 ? "memories" : "memory"} to Deleted?`,
+    `<p class="muted center">They disappear from the app for both of you. You can restore them, or erase them forever, from the <b>Deleted</b> tab.</p>
      <div class="row gap"><button class="btn ghost grow" id="no">Keep</button><button class="btn danger grow" id="yes">Delete</button></div>`,
     (w, close) => {
       $("#no", w).onclick = close;
       $("#yes", w).onclick = async () => {
         close();
-        const items = S.memories.filter((m) => ids.includes(m.id));
         await run(async () => {
-          for (let i = 0; i < ids.length; i += 400) {
-            const b = writeBatch(db);
-            ids.slice(i, i + 400).forEach((id) => b.delete(doc(db, "memories", id)));
-            await b.commit();
-          }
-          items.forEach((m) => { if (m.provider === "firebase" && m.path && storage) deleteObject(sref(storage, m.path)).catch(() => {}); });
+          await batchUpdate(ids, { deleted: true, deletedAt: serverTimestamp(), deletedBy: S.me.uid });
           ids.forEach((id) => ADM.sel.delete(id));
-        }, `Deleted ${ids.length}`);
+        }, `Moved ${ids.length} to Deleted`);
       };
     }, { compact: true });
 }
+
+function admDeletedItems() {
+  const mem = S.memoriesDeleted.map((m) => ({ kind: "mem", id: m.id, at: ts(m.deletedAt) || ts(m.createdAt) || new Date(0), m }));
+  const msg = S.msgs.filter((x) => x.deleted).map((x) => ({ kind: "msg", id: x.id, at: ts(x.deletedAt) || x.createdAt, m: x }));
+  return [...mem, ...msg].sort((x, y) => y.at - x.at);
+}
+function admDeletedHTML(items) {
+  if (!items.length) return `<div class="empty"><div class="big">🗑️</div><p>Nothing deleted. Deleted memories and chat messages show up here, and you can restore them or erase them forever.</p></div>`;
+  const row = (it) => {
+    const m = it.m, who = m.deletedBy ? nm(m.deletedBy) : "";
+    const when = `Deleted ${ago(it.at)}${who ? " by " + esc(who) : ""}`;
+    const body = it.kind === "mem"
+      ? `<div class="adm-thumb" data-act="admOpenDeleted" data-id="${m.id}">${mediaThumb(m)}</div>
+         <div class="adm-info grow"><b>${esc(m.caption || (m.type === "video" ? "Video" : "Photo"))}</b><small>Memory${m.date ? " · " + fmtDate(parseYmd(m.date)) : ""}${m.album ? " · " + esc(m.album) : ""}</small><small>${when}</small></div>`
+      : `<div class="adm-thumb msgicon">${m.imageUrl ? `<img src="${esc(m.imageUrl)}" alt="">` : "💬"}</div>
+         <div class="adm-info grow"><b>${esc(m.text || "📷 Photo")}</b><small>Message from ${esc(nm(m.from))} · ${fmtDate(m.createdAt)} ${fmtTime(m.createdAt)}</small><small>${when}</small></div>`;
+    return `<div class="adm-row">${body}<div class="adm-acts"><button class="btn small" data-act="admRestore" data-kind="${it.kind}" data-id="${it.id}">↩ Restore</button><button class="btn small danger" data-act="admPurge" data-kind="${it.kind}" data-id="${it.id}">Delete forever</button></div></div>`;
+  };
+  return `<div class="adm-del-head"><p class="muted small">Hidden from the app. Restore them, or erase them forever.</p><button class="btn small danger" data-act="admEmpty">Delete everything forever</button></div>${items.map(row).join("")}`;
+}
+actions.admOpenDeleted = (t) => {
+  const i = S.memoriesDeleted.findIndex((m) => m.id === t.dataset.id);
+  if (i >= 0) openLightbox(S.memoriesDeleted, i);
+};
+actions.admRestore = (t) => {
+  const col = t.dataset.kind === "mem" ? "memories" : "chat";
+  run(() => updateDoc(doc(db, col, t.dataset.id), { deleted: false, deletedAt: deleteField(), deletedBy: deleteField() }), "Restored");
+};
+function purgeItems(items) {
+  if (!items.length) return;
+  openSheet(items.length > 1 ? `Delete ${items.length} items forever?` : "Delete forever?",
+    `<p class="muted center">This can't be undone. Photos and videos hosted on Cloudinary or imgbb stay in that account; delete them there too if you want them gone.</p>
+     <div class="row gap"><button class="btn ghost grow" id="no">Cancel</button><button class="btn danger grow" id="yes">Delete forever</button></div>`,
+    (w, close) => {
+      $("#no", w).onclick = close;
+      $("#yes", w).onclick = async () => {
+        close();
+        const mems = S.memoriesDeleted.filter((m) => items.some((it) => it.kind === "mem" && it.id === m.id));
+        await run(async () => {
+          for (let i = 0; i < items.length; i += 400) {
+            const b = writeBatch(db);
+            items.slice(i, i + 400).forEach((it) => b.delete(doc(db, it.kind === "mem" ? "memories" : "chat", it.id)));
+            await b.commit();
+          }
+          mems.forEach((m) => { if (m.provider === "firebase" && m.path && storage) deleteObject(sref(storage, m.path)).catch(() => {}); });
+        }, "Deleted forever");
+      };
+    }, { compact: true });
+}
+actions.admPurge = (t) => purgeItems([{ kind: t.dataset.kind, id: t.dataset.id }]);
+actions.admEmpty = () => purgeItems(admDeletedItems().map((it) => ({ kind: it.kind, id: it.id })));
 
 actions.admRenameAlbum = (t) => {
   const old = t.dataset.k;
@@ -1893,9 +1971,112 @@ function setupPushIfGranted() {
   if ("Notification" in window && Notification.permission === "granted") registerFcm();
 }
 
+
+/* =====================================================================
+   PASSCODE LOCK  (per device, stored hashed on this device only)
+   ===================================================================== */
+const LOCK_KEY = "us_lock", LOCK_DELAY_KEY = "us_lock_delay";
+const lockInfo = () => { try { return JSON.parse(localStorage.getItem(LOCK_KEY) || "null"); } catch (_) { return null; } };
+async function pinHash(pin, salt) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ":" + pin));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function setPin(pin) {
+  const salt = [...crypto.getRandomValues(new Uint32Array(4))].join("-");
+  localStorage.setItem(LOCK_KEY, JSON.stringify({ salt, hash: await pinHash(pin, salt), len: pin.length }));
+}
+async function checkPin(pin) {
+  const l = lockInfo();
+  return !!l && (await pinHash(pin, l.salt)) === l.hash;
+}
+let lockOpen = false;
+function showLock() {
+  const info = lockInfo();
+  if (!info || lockOpen) return;
+  lockOpen = true;
+  const el = document.createElement("div");
+  el.id = "lock";
+  el.innerHTML = `<div class="lock-card"><div class="lock-heart">♥</div><h2>Enter passcode</h2>
+    <div class="lock-dots" id="lkDots">${"<i></i>".repeat(info.len)}</div><p class="lock-msg" id="lkMsg"></p>
+    <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join("")}<span></span><button data-k="0">0</button><button data-k="del" aria-label="Delete">⌫</button></div>
+    <button class="link" id="lkForgot">Forgot passcode?</button></div>`;
+  document.body.append(el);
+  let val = "", busy = false, fails = 0, until = 0;
+  const dots = () => $$("#lkDots i", el).forEach((d, i) => d.classList.toggle("on", i < val.length));
+  const say = (m) => { $("#lkMsg", el).textContent = m || ""; };
+  const finish = () => {
+    document.removeEventListener("keydown", onKey);
+    lockOpen = false; el.classList.add("out"); setTimeout(() => el.remove(), 260);
+  };
+  const press = async (k) => {
+    if (busy) return;
+    if (Date.now() < until) return say(`Too many tries. Wait ${Math.ceil((until - Date.now()) / 1000)}s.`);
+    say("");
+    if (k === "del") val = val.slice(0, -1); else if (val.length < info.len) val += k;
+    dots();
+    if (val.length !== info.len) return;
+    busy = true;
+    const ok = await checkPin(val);
+    if (ok) finish();
+    else {
+      fails++; val = ""; haptic([30, 50, 30]);
+      const d = $("#lkDots", el); d.classList.remove("shake"); void d.offsetWidth; d.classList.add("shake");
+      setTimeout(dots, 250);
+      if (fails >= 5) { until = Date.now() + 30000; fails = 0; say("Too many tries. Wait 30 seconds."); } else say("Wrong passcode");
+    }
+    busy = false;
+  };
+  const onKey = (e) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === "Backspace") press("del"); };
+  document.addEventListener("keydown", onKey);
+  el.addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (b) { haptic(6); press(b.dataset.k); } });
+  $("#lkForgot", el).onclick = async () => {
+    if (!confirm("Forgot your passcode?\n\nThis removes the passcode from this device and signs you out. You can log in again with your email and password.")) return;
+    try { localStorage.removeItem(LOCK_KEY); } catch (_) {}
+    finish();
+    if (auth) { try { await signOut(auth); } catch (_) {} }
+  };
+}
+function lockSheet() {
+  const cur = lockInfo();
+  const field = (id, label) => `<label class="field"><span>${label}</span><input id="${id}" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="6"></label>`;
+  openSheet(cur ? "Change passcode" : "Set a passcode", `
+    ${cur ? field("lkCur", "Current passcode") : ""}
+    ${field("lkNew", "New passcode (4 to 6 digits)")}
+    ${field("lkNew2", "Repeat new passcode")}
+    <p class="error" id="lkErr"></p>
+    <button class="btn primary block" id="lkSave">Save passcode</button>
+    ${cur ? '<button class="btn ghost block" id="lkOff">Turn passcode off</button>' : ""}
+    <p class="muted small">This lock is only for this phone or computer. Your girlfriend can set her own. It keeps other people out if they pick up your device.</p>`,
+    (w, close) => {
+      const err = (m) => { $("#lkErr", w).textContent = m; haptic([20, 40, 20]); };
+      const curOk = async () => !cur || (await checkPin($("#lkCur", w).value.trim()));
+      $("#lkSave", w).onclick = async () => {
+        if (!(await curOk())) return err("Current passcode is wrong.");
+        const p = $("#lkNew", w).value.trim();
+        if (!/^\d{4,6}$/.test(p)) return err("Use 4 to 6 digits.");
+        if (p !== $("#lkNew2", w).value.trim()) return err("The two passcodes don't match.");
+        await setPin(p); close(); toast("Passcode saved 🔒");
+      };
+      const off = $("#lkOff", w);
+      if (off) off.onclick = async () => {
+        if (!(await curOk())) return err("Enter your current passcode to turn it off.");
+        try { localStorage.removeItem(LOCK_KEY); } catch (_) {}
+        close(); toast("Passcode turned off");
+      };
+    });
+}
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (!lockInfo() || !hiddenAt) return;
+  const delay = Number(localStorage.getItem(LOCK_DELAY_KEY) || 60);
+  if (Date.now() - hiddenAt >= delay * 1000) showLock();
+});
+
 /* =====================================================================
    BOOT
    ===================================================================== */
+if (lockInfo()) showLock();
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js").catch((e) => console.warn("SW", e)));
 }

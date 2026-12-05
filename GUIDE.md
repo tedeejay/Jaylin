@@ -127,7 +127,10 @@ Open it, log in with your email and password.
 - **Letters:** write long letters; choose **Open when…** or **seal until a date**. She taps the envelope to open it.
 - **Games:** Tic‑Tac‑Toe, Connect 4, Memory Match, Would You Rather — live on both phones with a running score.
 - **Memories:** grid or timeline, albums, ♥ favorites, "On this day" throwbacks. The Home screen shows a **Photo of the day**.
-- **Manage memories (admin):** in **Memories**, tap **⚙ Manage**. Search by caption or album, filter photos / videos / favorites, edit any memory, tick several and **Edit / Favorite / Delete** them together (change album, date or caption in one go), and rename or remove whole albums.
+- **Manage memories (admin):** in **Memories**, tap **⚙ Manage** and enter the admin password (`jay` to start; change it with `adminPassword` in `config.js`). Search by caption or album, filter photos / videos / favorites, edit any memory, tick several and **Edit / Favorite / Delete** them together, and rename or remove whole albums.
+- **Deleting (only from the admin panel):** deleting a memory moves it to the **Deleted** tab instead of erasing it. Deleted chat messages show as "🚫 Message deleted" in the chat for both of you, and appear in the same Deleted tab with their original text. From there you can **Restore** an item or **Delete forever** (or "Delete everything forever"). Files on Cloudinary/imgbb aren't removed from your account there; delete them in their dashboard if you want them gone.
+- **App passcode:** ⚙ Settings → **App passcode → Set** (4–6 digits). The app then asks for it on this phone or computer when opened, and after you leave the app for the time you choose (default 1 minute). Each device has its own passcode, so your girlfriend sets hers on her phone. Forgot it? Tap **Forgot passcode?** on the lock screen: it removes the passcode on that device and signs you out, then you log in again with your email and password.
+- **Photo viewer:** tap a photo to see it fitted to your screen (on a computer there's a details panel on the right). Tap the photo or the ⤢ button to zoom to full size and back.
 - **On a computer:** open the same link in any browser. On wide screens you get a left sidebar, a two-column home page, a bigger photo grid and a centred chat. Press **Esc** to close panels. (You can also install it from Chrome/Edge's address-bar install icon.)
 - **Home:** days together, mood check-ins, the **💜 thinking of you** tap, and a countdown to the next time you meet.
 
@@ -175,3 +178,9 @@ Open it, log in with your email and password.
 ## Free-plan budget (so you're never surprised)
 
 Firestore's free tier is about 50,000 reads and 20,000 writes a day. The app is built light: messages load the latest 150, "last seen" updates once every 3 minutes, and "typing…" writes only while someone types. Two people chatting a lot will stay well inside the limits.
+
+
+## About the passcode and the admin password (be aware)
+
+- The **passcode** and the **admin password** are *convenience locks*, not bank-grade security. They keep casual snoopers out. The real protection is your **login + the Firestore rules**, which stop anyone but the two of you reading your data.
+- `config.js` is public on GitHub, so anyone who opens your site's files can read the admin password (`jay`). If you want it harder to guess, change `adminPassword` to something longer.

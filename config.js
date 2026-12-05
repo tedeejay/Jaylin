@@ -29,6 +29,10 @@ export const APP = {
   // Cloud Messaging > Web Push certificates > Generate key pair). Leave "" to skip.
   vapidKey: "",
 
+  // Password for the Manage memories / Deleted admin panel (change it any time).
+  // NOTE: this file is public on GitHub, so treat it as a polite lock, not real security.
+  adminPassword: "jay",
+
   appName: "Us",
   maxVideoMB: 100,   // bigger videos are skipped
   imageMaxPx: 2000,  // photos are shrunk to this size before upload (saves space)
