@@ -144,6 +144,11 @@ const S = {
 };
 const unsubs = [];
 let timers = [];
+const imgbbKey = () => (S.settings && S.settings.imgbbKey) || (APP.imgbb && APP.imgbb.apiKey) || "";
+const cloudCfg = () => ({
+  cloudName: (S.settings && S.settings.cloudName) || (APP.cloudinary && APP.cloudinary.cloudName) || "",
+  uploadPreset: (S.settings && S.settings.cloudPreset) || (APP.cloudinary && APP.cloudinary.uploadPreset) || "",
+});
 const dbimgKey = () => (S.settings && S.settings.dbimgKey) || (APP.dbimg && APP.dbimg.apiKey) || "";
 const myName = () => S.users[S.me?.uid]?.name || "You";
 const pName = () => S.partner?.name || "Your love";
@@ -548,6 +553,7 @@ window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); defe
 
 actions.openSettings = () => {
   if (!S.me) return;
+  const uses = (p) => APP.imageProvider === p || APP.videoProvider === p;
   const p = S.partner;
   const isiOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
@@ -560,6 +566,8 @@ actions.openSettings = () => {
     </div>
     <label class="field"><span>Together since (our anniversary)</span><input id="sStart" type="date" value="${esc(S.settings.startDate || "")}"></label>
     ${APP.imageProvider === "dbimg" || APP.videoProvider === "dbimg" ? `<label class="field"><span>dbimg API key (for photo &amp; video uploads)</span><input id="sDbimg" type="password" autocomplete="off" placeholder="dbimg_…" value="${esc(S.settings.dbimgKey || "")}"></label>` : ""}
+    ${uses("imgbb") ? `<label class="field"><span>imgbb API key (photos)</span><input id="sImgbb" type="password" autocomplete="off" placeholder="paste key" value="${esc(S.settings.imgbbKey || "")}"></label>` : ""}
+    ${uses("cloudinary") ? `<div class="row gap"><label class="field grow"><span>Cloudinary cloud name</span><input id="sCloud" autocomplete="off" value="${esc(S.settings.cloudName || "")}"></label><label class="field grow"><span>Upload preset</span><input id="sPreset" autocomplete="off" value="${esc(S.settings.cloudPreset || "")}"></label></div>` : ""}
     <button class="btn primary block" id="sSave">Save</button>
     <hr>
     <div class="set-row"><div><b>Notifications</b><small>${notifState === "granted" ? "On for this device" : notifState === "denied" ? "Blocked in your browser settings" : notifState === "unsupported" ? "Not supported here" : "Get nudges from your love"}</small></div>
@@ -574,8 +582,11 @@ actions.openSettings = () => {
         const b1 = $("#sMyB", w).value, start = $("#sStart", w).value;
         const writes = [upUser({ ...(name ? { name } : {}), birthday: b1 || deleteField() })];
         if (p && $("#sPB", w)) writes.push(upUser({ birthday: $("#sPB", w).value || deleteField() }, p.id));
-        const dk = $("#sDbimg", w);
-        writes.push(upSettings({ startDate: start || deleteField(), ...(dk ? { dbimgKey: dk.value.trim() || deleteField() } : {}) }));
+        const extra = {};
+        [["sDbimg", "dbimgKey"], ["sImgbb", "imgbbKey"], ["sCloud", "cloudName"], ["sPreset", "cloudPreset"]].forEach(([id, k]) => {
+          const el = $("#" + id, w); if (el) extra[k] = el.value.trim() || deleteField();
+        });
+        writes.push(upSettings({ startDate: start || deleteField(), ...extra }));
         await Promise.all(writes); toast("Saved 💜"); close();
       };
       const n = $("#sNotif", w); if (n) n.onclick = async () => { await enablePush(); close(); };
@@ -1425,8 +1436,8 @@ function uploadFile(file, folder, onProgress) {
     });
   }
   if (provider === "imgbb") {
-    const key = APP.imgbb && APP.imgbb.apiKey;
-    if (!key || key.includes("PASTE")) return Promise.reject(new Error("imgbb API key isn't set in config.js"));
+    const key = imgbbKey();
+    if (!key) return Promise.reject(new Error("Add your imgbb API key in Settings (gear icon) first"));
     const fd = new FormData();
     fd.append("image", file);
     fd.append("name", `${folder}_${Date.now()}`);
@@ -1437,8 +1448,8 @@ function uploadFile(file, folder, onProgress) {
   if (!provider || provider === "none") return Promise.reject(new Error(isVideo ? "Videos aren't enabled (set videoProvider in config.js)" : "No image provider set in config.js"));
   if (provider === "cloudinary") {
     return new Promise((resolve, reject) => {
-      const { cloudName, uploadPreset } = APP.cloudinary || {};
-      if (!cloudName || !uploadPreset) return reject(new Error("Cloudinary isn't set up in config.js"));
+      const { cloudName, uploadPreset } = cloudCfg();
+      if (!cloudName || !uploadPreset) return reject(new Error("Add your Cloudinary details in Settings (gear icon) first"));
       const fd = new FormData();
       fd.append("file", file); fd.append("upload_preset", uploadPreset); fd.append("folder", "us-app/" + folder);
       const xhr = new XMLHttpRequest();

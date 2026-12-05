@@ -5,7 +5,7 @@ No coding needed — you only edit **config.js** and the two **rules** files.
 
 > **Read this first — photos and videos.**
 > Firebase's own **Cloud Storage now requires the "Blaze" pay-as-you-go plan** (credit card on file). Everything else (login, chat, letters, games, countdowns) works on the free **Spark** plan.
-> So this app uploads photos **and videos** to **dbimg** (free, up to 75 MB per file). You paste its API key **inside the app** (Settings), not in code.
+> So photos and videos go to **Cloudinary** (free, no card). You paste its cloud name and preset **inside the app** (Settings), not in code.
 
 ---
 
@@ -56,21 +56,23 @@ No coding needed — you only edit **config.js** and the two **rules** files.
 5. In the pasted text, replace `YOUR_EMAIL@example.com` and `HER_EMAIL@example.com` with your two lowercase emails.
 6. Click **Publish**.
 
-## Step 6 — Photos & videos: get a dbimg API key (free)
+## Step 6 — Photos & videos: Cloudinary (free, no card)
 
-1. Go to <https://dbimg.app>, create a free account, and open its **Developers / API** page to create an **API key** (it looks like `dbimg_...`). Copy it.
-2. You'll paste it **inside the app** in Step 12 (Settings, gear icon, "dbimg API key"). Your girlfriend doesn't need to — it's saved to your private database and shared automatically.
-3. You can skip Firebase Storage and `storage.rules` completely.
+1. Sign up at <https://cloudinary.com> (free).
+2. Copy your **Cloud name** from the dashboard (use the copy button next to it, don't retype it).
+3. Create an unsigned upload preset: **Settings (gear) → Upload → Upload presets → Add upload preset**. Set **Signing mode = Unsigned**, give it a name (e.g. `us_unsigned`) → **Save**.
+4. You'll paste the **cloud name** and **preset name** inside the app in Step 12 (⚙ Settings). They're saved to your private database and shared with your girlfriend's phone automatically.
+
+You do **not** need the Cloudinary *API key* or *API secret* anywhere. **Never share the API secret.**
 
 **Uploading (no code ever):** Memories → ＋ Add → pick photos/videos from your phone gallery → caption / date / album → Upload. The 📷 button in chat uses the same route. Photos are shrunk on your phone first.
 
 **Good to know:**
-- Videos up to **75 MB** each. Longer clips: trim them first.
-- Free dbimg API keys allow about **1,000 uploads a day**, far more than you need.
-- Files are stored at hard-to-guess links, not behind your login. Anyone with a specific link could open that one file.
-- Deleting a memory in the app removes it from the app, not from your dbimg account (delete it there if you want it gone).
-- Check dbimg's current terms and limits on their site; free tiers change.
-- **If uploads fail with a "network/CORS" message**, dbimg isn't allowing uploads from your site. Open `config.js` and change both providers: `imageProvider: "imgbb"` (free key at <https://api.imgbb.com>, paste it into `imgbb: { apiKey }`) and `videoProvider: "none"` (photos only) or `"cloudinary"`.
+- You can skip Firebase Storage and `storage.rules` completely.
+- Files are stored at hard-to-guess links, not behind your login.
+- Deleting a memory in the app removes it from the app, not from Cloudinary (delete it in their Media Library if you want it gone).
+- Cloudinary's free plan has monthly usage limits and videos use them up faster than photos. Check their site for current limits and keep videos short.
+- *Prefer photos on imgbb instead?* Set `imageProvider: "imgbb"` in `config.js` and paste the imgbb key in Settings.
 
 ## Step 7 — (Optional) Allow your site address
 
@@ -110,7 +112,7 @@ Open it, log in with your email and password.
 ## Step 12 — First-run checklist
 
 1. First login asks for **your name**. Your girlfriend does the same on her phone.
-2. Tap the **⚙ gear** → set both **birthdays**, your **anniversary / together since** date, and paste your **dbimg API key** → **Save**.
+2. Tap the **⚙ gear** → set both **birthdays**, your **anniversary / together since** date, and paste your **Cloudinary cloud name and upload preset** → **Save**.
 3. Tap **Enable notifications** in the same settings sheet.
 4. Add a first photo in **Memories → ＋ Add** (it opens your phone's gallery — no code editing ever).
 
@@ -134,7 +136,7 @@ Open it, log in with your email and password.
 ## Notifications — what works and what doesn't
 
 - **Works with no extra setup (free):** while the app is open, or just recently in the background, you get alerts and the 💜 animation when she messages, taps "thinking of you", etc.
-- **A closed app can't be woken up for free.** Reliable push when the app is fully closed needs a small server function, which needs the **Blaze** plan. If you only use dbimg or imgbb you are still on the free Spark plan, so this part is optional (and needs upgrading to Blaze). On iPhone, push only works for apps **installed to the Home Screen** (iOS 16.4+).
+- **A closed app can't be woken up for free.** Reliable push when the app is fully closed needs a small server function, which needs the **Blaze** plan. If you only use imgbb you are still on the free Spark plan, so this part is optional (and needs upgrading to Blaze). On iPhone, push only works for apps **installed to the Home Screen** (iOS 16.4+).
 
 ### Optional: push when the app is closed
 
@@ -165,7 +167,7 @@ Open it, log in with your email and password.
 | "Firebase isn't set up yet" on the login screen | `config.js` still has `PASTE_...` values. |
 | "This account isn't allowed" / "Permission denied" | The emails in `firestore.rules` must match the login emails exactly, in lowercase. Re-publish the rules. |
 | Page is blank or 404 | In Step 10 the branch must be `main` and `/ (root)`. File names are case-sensitive. |
-| Photos/videos won't upload | Gear → check the dbimg API key (no spaces). Videos over 75 MB are skipped. If the message mentions network/CORS, see the note under Step 6. |
+| Photos/videos won't upload | ⚙ Settings → check the Cloudinary cloud name (copy it exactly) and the preset name. The preset must be **Unsigned**. |
 | Changes don't show after I update files | The app caches itself. Change `VERSION = "us-v1"` to `"us-v2"` in `service-worker.js`, upload, then close and reopen the app. |
 | Videos won't play on Android | iPhone `.mov` files sometimes don't play in Chrome. Short MP4s are safest. |
 | Games say "unlock once your love has logged in" | She needs to log in once so the app knows her account. |

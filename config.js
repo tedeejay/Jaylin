@@ -13,34 +13,23 @@ export const firebaseConfig = {
 };
 
 export const APP = {
-  // Where uploads go. Options: "dbimg" | "imgbb" | "cloudinary" | "firebase"
-  //   "dbimg"  = free, photos AND videos (up to 75 MB each). Put your API key in the app:
-  //              Settings (gear icon) > dbimg API key. No code needed. See GUIDE.md Step 6.
-  //   "imgbb"  = free, photos only.   "firebase" = needs the Blaze plan (credit card).
-  imageProvider: "dbimg",   // Memories + chat photos
-  videoProvider: "dbimg",   // use "none" for photos only
+  // Where uploads go. Options: "imgbb" | "cloudinary" | "dbimg" | "firebase" | "none"
+  //   Photos AND videos: "cloudinary" (free, no card, works from the browser)
+  //   Alternatives: photos "imgbb"; videos "none" (photos only)
+  // You paste the keys INSIDE the app: Settings (gear icon). No code needed. See GUIDE.md Step 6.
+  imageProvider: "cloudinary",
+  videoProvider: "cloudinary",
 
-  // Optional: you can put the dbimg key here instead of in the app's Settings
-  dbimg: { apiKey: "" },
-
-  // Only needed if you choose "imgbb"
-  imgbb: {
-    apiKey: "",
-  },
-
-  // Only needed if a provider above is "cloudinary"
-  cloudinary: {
-    cloudName: "",
-    uploadPreset: "", // must be an UNSIGNED upload preset
-  },
-
-  // "firebase" for images or videos needs the Firebase Blaze plan (see GUIDE.md).
+  // Optional: you can put keys here instead of in the app's Settings (but this file is public on GitHub)
+  imgbb: { apiKey: "" },
+  cloudinary: { cloudName: "", uploadPreset: "" },
+  dbimg: { apiKey: "" },   // dbimg.app blocks uploads from websites (CORS), so it isn't recommended
 
   // Optional: Web Push certificate key (Firebase console > Project settings >
   // Cloud Messaging > Web Push certificates > Generate key pair). Leave "" to skip.
   vapidKey: "",
 
   appName: "Us",
-  maxVideoMB: 75,    // bigger videos are skipped (dbimg's limit is 75 MB)
+  maxVideoMB: 100,   // bigger videos are skipped
   imageMaxPx: 2000,  // photos are shrunk to this size before upload (saves space)
 };
