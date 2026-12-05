@@ -112,6 +112,8 @@ function openSheet(title, bodyHTML, mount, opts = {}) {
   $("#sheet-root").append(wrap);
   requestAnimationFrame(() => wrap.classList.add("open"));
   const close = () => { wrap.classList.remove("open"); setTimeout(() => wrap.remove(), 260); opts.onClose && opts.onClose(); };
+  wrap._close = close;
+  if (opts.locked) wrap.dataset.locked = "1";
   if (!opts.locked) $(".sheet-backdrop", wrap).addEventListener("click", close);
   mount && mount(wrap, close);
   return close;
@@ -351,7 +353,9 @@ function startApp() {
 }
 
 /* ---------- tabs ---------- */
-function setTab(t) {
+const tabStack = [];
+function setTab(t, back) {
+  if (!back && S.tab && S.tab !== t) { tabStack.push(S.tab); if (tabStack.length > 20) tabStack.shift(); }
   S.tab = t;
   try { localStorage.setItem("tab", t); } catch (_) {}
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + t));
@@ -2071,6 +2075,43 @@ document.addEventListener("visibilitychange", () => {
   if (!lockInfo() || !hiddenAt) return;
   const delay = Number(localStorage.getItem(LOCK_DELAY_KEY) || 60);
   if (Date.now() - hiddenAt >= delay * 1000) showLock();
+});
+
+
+/* =====================================================================
+   BACK BUTTON  (phone back / browser back works inside the app)
+   ===================================================================== */
+function handleBack() {
+  if (lockOpen) return true;                                   // can't back out of the lock screen
+  const sheets = $$(".sheet-wrap.open");
+  if (sheets.length) { const s = sheets[sheets.length - 1]; if (!s.dataset.locked && s._close) s._close(); return true; }
+  if ($("#lightbox").classList.contains("open")) { closeLightbox(); return true; }
+  if (ADM.el) { if (ADM.view === "deleted") { ADM.view = "memories"; renderAdmin(); } else closeAdmin(); return true; }
+  const stages = $$(".stage");
+  if (stages.length) { stages[stages.length - 1].remove(); return true; }
+  if (S.me && !$("#app").hidden) {
+    const prev = tabStack.pop();
+    if (prev) { setTab(prev, true); return true; }
+    if (S.tab !== "home") { setTab("home", true); return true; }
+  }
+  return false;
+}
+let lastBack = 0, exitingApp = false;
+function armBack() {
+  // Browsers only keep history entries made after the person has touched the page, so arm on first touch.
+  if (history.state && history.state.us) return;
+  history.replaceState({ us: "guard" }, "");
+  history.pushState({ us: "app" }, "");
+}
+["pointerdown", "touchstart", "keydown"].forEach((ev) => window.addEventListener(ev, armBack, { once: true, capture: true, passive: true }));
+window.addEventListener("popstate", (e) => {
+  if (exitingApp) return;
+  if (!e.state || e.state.us !== "guard") return;
+  if (handleBack()) { history.pushState({ us: "app" }, ""); return; }
+  if (Date.now() - lastBack < 2500) { exitingApp = true; history.back(); return; }
+  lastBack = Date.now();
+  toast("Press back again to exit");
+  history.pushState({ us: "app" }, "");
 });
 
 /* =====================================================================
