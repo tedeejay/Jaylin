@@ -125,6 +125,8 @@ Open it, log in with your email and password.
 - **Letters:** write long letters; choose **Open when…** or **seal until a date**. She taps the envelope to open it.
 - **Games:** Tic‑Tac‑Toe, Connect 4, Memory Match, Would You Rather — live on both phones with a running score.
 - **Memories:** grid or timeline, albums, ♥ favorites, "On this day" throwbacks. The Home screen shows a **Photo of the day**.
+- **Manage memories (admin):** in **Memories**, tap **⚙ Manage**. Search by caption or album, filter photos / videos / favorites, edit any memory, tick several and **Edit / Favorite / Delete** them together (change album, date or caption in one go), and rename or remove whole albums.
+- **On a computer:** open the same link in any browser. On wide screens you get a left sidebar, a two-column home page, a bigger photo grid and a centred chat. Press **Esc** to close panels. (You can also install it from Chrome/Edge's address-bar install icon.)
 - **Home:** days together, mood check-ins, the **💜 thinking of you** tap, and a countdown to the next time you meet.
 
 ---

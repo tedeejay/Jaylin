@@ -128,6 +128,7 @@ function invalidate(...tabs) {
     rafPending = 0;
     const list = [...dirty]; dirty.clear();
     list.forEach((t) => { if (t === S.tab && RENDER[t]) RENDER[t](); });
+    if (list.includes("memories") && ADM.el) renderAdmin();
     updateBadges();
   });
 }
@@ -213,6 +214,7 @@ $("#forgotBtn").addEventListener("click", async () => {
 });
 
 function teardown() {
+  if (ADM.el) closeAdmin();
   unsubs.splice(0).forEach((u) => { try { u(); } catch (_) {} });
   timers.forEach(clearInterval); timers = [];
   S.users = {}; S.partner = null; S.msgs = []; S.memories = []; S.letters = [];
@@ -1507,7 +1509,7 @@ RENDER.memories = function renderMemories() {
   el.innerHTML = `
     <div class="mem-top">
       <div class="seg slim"><button class="${S.memView === "grid" ? "on" : ""}" data-act="memView" data-k="grid">Grid</button><button class="${S.memView === "timeline" ? "on" : ""}" data-act="memView" data-k="timeline">Timeline</button></div>
-      <button class="btn primary" data-act="addMemory">＋ Add</button>
+      <div class="row gap"><button class="btn" data-act="openAdmin">⚙ Manage</button><button class="btn primary" data-act="addMemory">＋ Add</button></div>
     </div>
     ${chips}${throwback}${body}<div class="spacer"></div>`;
 };
@@ -1615,8 +1617,8 @@ actions.lbFav = async () => {
   await updateDoc(doc(db, "memories", m.id), { fav: !m.fav });
   m.fav = !m.fav; renderLB(); if (m.fav) { burstHearts(6); haptic(12); }
 };
-actions.lbEdit = () => {
-  const m = LB.list[LB.i];
+actions.lbEdit = () => editMemorySheet(LB.list[LB.i], renderLB);
+function editMemorySheet(m, after) {
   const albums = [...new Set(S.memories.map((x) => x.album).filter(Boolean))];
   openSheet("Edit memory", `
     <label class="field"><span>Caption</span><textarea id="eCap" rows="3" maxlength="300">${esc(m.caption || "")}</textarea></label>
@@ -1629,10 +1631,10 @@ actions.lbEdit = () => {
       $("#eSave", w).onclick = async () => {
         const patch = { caption: $("#eCap", w).value.trim(), date: $("#eDate", w).value || m.date, album: $("#eAlbum", w).value.trim() };
         await updateDoc(doc(db, "memories", m.id), patch);
-        Object.assign(m, patch); renderLB(); close();
+        Object.assign(m, patch); after && after(); close();
       };
     });
-};
+}
 actions.lbDel = () => {
   const m = LB.list[LB.i];
   openSheet("Delete this memory?", `<p class="muted center">It will be removed for both of you.</p><div class="row gap"><button class="btn ghost grow" id="no">Keep it</button><button class="btn danger grow" id="yes">Delete</button></div>`,
@@ -1654,6 +1656,206 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeLightbox();
   if (e.key === "ArrowRight") actions.lbNext();
   if (e.key === "ArrowLeft") actions.lbPrev();
+});
+
+
+/* =====================================================================
+   MEMORIES ADMIN  (manage / bulk-edit everything in one place)
+   ===================================================================== */
+const ADM = { el: null, q: "", album: "all", type: "all", fav: false, sort: "new", sel: new Set() };
+
+async function run(fn, okMsg) {
+  try { await fn(); if (okMsg) toast(okMsg); }
+  catch (e) { console.error(e); toast("Couldn't save. Check your connection and rules."); }
+}
+async function batchUpdate(ids, patch) {
+  for (let i = 0; i < ids.length; i += 400) {
+    const b = writeBatch(db);
+    ids.slice(i, i + 400).forEach((id) => b.update(doc(db, "memories", id), patch));
+    await b.commit();
+  }
+}
+function admFiltered() {
+  const q = ADM.q.trim().toLowerCase();
+  let list = S.memories.filter((m) =>
+    (ADM.album === "all" || (ADM.album === "__none" ? !m.album : m.album === ADM.album)) &&
+    (ADM.type === "all" || m.type === ADM.type) && (!ADM.fav || m.fav) &&
+    (!q || (m.caption || "").toLowerCase().includes(q) || (m.album || "").toLowerCase().includes(q)));
+  if (ADM.sort === "old") list = [...list].reverse();
+  return list;
+}
+function admRow(m) {
+  const sel = ADM.sel.has(m.id);
+  return `<div class="adm-row ${sel ? "sel" : ""}">
+    <input type="checkbox" data-act="admSel" data-id="${m.id}" ${sel ? "checked" : ""} aria-label="Select">
+    <div class="adm-thumb" data-act="admOpen" data-id="${m.id}">${mediaThumb(m)}</div>
+    <div class="adm-info grow" data-act="admEdit" data-id="${m.id}"><b>${esc(m.caption || "No caption")}</b>
+      <small>${m.date ? fmtDate(parseYmd(m.date)) : "No date"} · ${m.type === "video" ? "Video" : "Photo"}${m.album ? " · " + esc(m.album) : ""}${m.by ? " · " + esc(nm(m.by)) : ""}</small></div>
+    <div class="adm-acts">
+      <button class="icon-btn sm ${m.fav ? "fav-on" : ""}" data-act="admFav" data-id="${m.id}" aria-label="Favorite">${m.fav ? "♥" : "♡"}</button>
+      <button class="icon-btn sm" data-act="admEdit" data-id="${m.id}" aria-label="Edit">✎</button>
+      <button class="icon-btn sm" data-act="admDel" data-id="${m.id}" aria-label="Delete">🗑</button>
+    </div></div>`;
+}
+function renderAdmin() {
+  if (!ADM.el) return;
+  const all = S.memories, ids = new Set(all.map((m) => m.id));
+  [...ADM.sel].forEach((id) => { if (!ids.has(id)) ADM.sel.delete(id); });
+  const albums = {};
+  all.forEach((m) => { if (m.album) albums[m.album] = (albums[m.album] || 0) + 1; });
+  if (ADM.album !== "all" && ADM.album !== "__none" && !albums[ADM.album]) ADM.album = "all";
+  const photos = all.filter((m) => m.type !== "video").length;
+  $("#admStats", ADM.el).textContent = `${photos} photos · ${all.length - photos} videos · ${all.filter((m) => m.fav).length} ♥`;
+  const none = all.filter((m) => !m.album).length;
+  const alb = (k, label, n, extra = "") => `<div class="alb ${ADM.album === k ? "on" : ""}"><button class="alb-name" data-act="admAlbum" data-k="${esc(k)}">${esc(label)} <i>${n}</i></button>${extra}</div>`;
+  $("#admAlbums", ADM.el).innerHTML = alb("all", "All", all.length) + alb("__none", "No album", none) +
+    Object.keys(albums).sort().map((k) => alb(k, k, albums[k],
+      `<button class="icon-btn sm" data-act="admRenameAlbum" data-k="${esc(k)}" aria-label="Rename album">✎</button><button class="icon-btn sm" data-act="admDelAlbum" data-k="${esc(k)}" aria-label="Remove album">×</button>`)).join("");
+  const list = admFiltered();
+  const allSel = list.length && list.every((m) => ADM.sel.has(m.id));
+  const n = ADM.sel.size;
+  $("#admBulk", ADM.el).innerHTML = `
+    <label class="check-row"><input type="checkbox" data-act="admSelAll" ${allSel ? "checked" : ""}> ${n ? `<b>${n} selected</b>` : `Select all ${list.length} shown`}</label>
+    ${n ? `<div class="adm-bulk-btns"><button class="btn small" data-act="admBulkEdit">✎ Edit</button><button class="btn small" data-act="admBulkFav" data-v="1">♥ Favorite</button><button class="btn small" data-act="admBulkFav" data-v="0">♡ Unfavorite</button><button class="btn small danger" data-act="admBulkDel">🗑 Delete</button><button class="link small" data-act="admClear">Clear</button></div>` : ""}`;
+  $("#admList", ADM.el).innerHTML = list.length ? list.map(admRow).join("") : `<div class="empty"><div class="big">🔎</div><p>${all.length ? "Nothing matches these filters." : "No memories yet."}</p></div>`;
+}
+function closeAdmin() {
+  if (!ADM.el) return;
+  const el = ADM.el; ADM.el = null; ADM.sel.clear();
+  el.classList.remove("in"); setTimeout(() => el.remove(), 250);
+  if (!$("#lightbox").classList.contains("open")) document.body.classList.remove("noscroll");
+}
+actions.closeAdmin = closeAdmin;
+actions.openAdmin = () => {
+  if (ADM.el) return;
+  ADM.sel.clear();
+  const el = document.createElement("div");
+  el.className = "admin";
+  el.innerHTML = `
+    <div class="adm-head"><button class="icon-btn" data-act="closeAdmin" aria-label="Close">←</button><h2>Manage memories</h2><span class="adm-stats" id="admStats"></span></div>
+    <div class="adm-body">
+      <aside class="adm-side"><div class="card"><div class="card-title">Albums</div><div class="adm-albums" id="admAlbums"></div></div></aside>
+      <section class="adm-main">
+        <div class="adm-tools">
+          <input id="admQ" type="search" placeholder="Search captions or albums…" value="${esc(ADM.q)}">
+          <select id="admType"><option value="all">Photos &amp; videos</option><option value="image">Photos</option><option value="video">Videos</option></select>
+          <select id="admSort"><option value="new">Newest first</option><option value="old">Oldest first</option></select>
+          <label class="check-row"><input id="admFav" type="checkbox"> ♥ only</label>
+        </div>
+        <div class="adm-bulk" id="admBulk"></div>
+        <div id="admList"></div>
+      </section>
+    </div>`;
+  document.body.append(el); ADM.el = el;
+  document.body.classList.add("noscroll");
+  requestAnimationFrame(() => el.classList.add("in"));
+  $("#admQ", el).addEventListener("input", (e) => { ADM.q = e.target.value; renderAdmin(); });
+  $("#admType", el).value = ADM.type; $("#admType", el).addEventListener("change", (e) => { ADM.type = e.target.value; renderAdmin(); });
+  $("#admSort", el).value = ADM.sort; $("#admSort", el).addEventListener("change", (e) => { ADM.sort = e.target.value; renderAdmin(); });
+  $("#admFav", el).checked = ADM.fav; $("#admFav", el).addEventListener("change", (e) => { ADM.fav = e.target.checked; renderAdmin(); });
+  renderAdmin();
+};
+actions.admAlbum = (t) => { ADM.album = t.dataset.k; renderAdmin(); };
+actions.admSel = (t) => { t.checked ? ADM.sel.add(t.dataset.id) : ADM.sel.delete(t.dataset.id); renderAdmin(); };
+actions.admSelAll = (t) => {
+  const list = admFiltered();
+  if (t.checked) list.forEach((m) => ADM.sel.add(m.id)); else list.forEach((m) => ADM.sel.delete(m.id));
+  renderAdmin();
+};
+actions.admClear = () => { ADM.sel.clear(); renderAdmin(); };
+actions.admOpen = (t) => {
+  const list = admFiltered(), i = list.findIndex((m) => m.id === t.dataset.id);
+  if (i >= 0) openLightbox(list, i);
+};
+actions.admEdit = (t) => { const m = S.memories.find((x) => x.id === t.dataset.id); if (m) editMemorySheet(m, renderAdmin); };
+actions.admFav = (t) => {
+  const m = S.memories.find((x) => x.id === t.dataset.id); if (!m) return;
+  run(() => updateDoc(doc(db, "memories", m.id), { fav: !m.fav }));
+};
+actions.admDel = (t) => deleteMemories([t.dataset.id]);
+actions.admBulkDel = () => deleteMemories([...ADM.sel]);
+actions.admBulkFav = (t) => { const ids = [...ADM.sel]; run(() => batchUpdate(ids, { fav: t.dataset.v === "1" }), `Updated ${ids.length}`); };
+
+actions.admBulkEdit = () => {
+  const ids = [...ADM.sel]; if (!ids.length) return;
+  const albums = [...new Set(S.memories.map((m) => m.album).filter(Boolean))];
+  openSheet(`Edit ${ids.length} selected`, `
+    <p class="muted small">Leave a field empty to keep it as it is.</p>
+    <label class="field"><span>Caption</span><textarea id="beCap" rows="2" maxlength="300"></textarea></label>
+    <div class="row gap">
+      <label class="field grow"><span>Date</span><input id="beDate" type="date"></label>
+      <label class="field grow"><span>Album</span><input id="beAlbum" list="beAlbums" maxlength="40"><datalist id="beAlbums">${albums.map((a) => `<option value="${esc(a)}">`).join("")}</datalist></label>
+    </div>
+    <label class="check-row"><input id="beNoAlbum" type="checkbox"> Remove from album</label>
+    <button class="btn primary block" id="beGo">Apply to ${ids.length}</button>`,
+    (w, close) => {
+      $("#beGo", w).onclick = async () => {
+        const patch = {}, cap = $("#beCap", w).value.trim(), date = $("#beDate", w).value, album = $("#beAlbum", w).value.trim();
+        if (cap) patch.caption = cap;
+        if (date) patch.date = date;
+        if ($("#beNoAlbum", w).checked) patch.album = ""; else if (album) patch.album = album;
+        if (!Object.keys(patch).length) return toast("Nothing to change");
+        close();
+        await run(() => batchUpdate(ids, patch), `Updated ${ids.length}`);
+      };
+    });
+};
+
+function deleteMemories(ids) {
+  if (!ids.length) return;
+  openSheet(`Delete ${ids.length} ${ids.length > 1 ? "memories" : "memory"}?`,
+    `<p class="muted center">They'll be removed for both of you. Files hosted on dbimg, imgbb or Cloudinary stay in that account; delete them there if you want them gone.</p>
+     <div class="row gap"><button class="btn ghost grow" id="no">Keep</button><button class="btn danger grow" id="yes">Delete</button></div>`,
+    (w, close) => {
+      $("#no", w).onclick = close;
+      $("#yes", w).onclick = async () => {
+        close();
+        const items = S.memories.filter((m) => ids.includes(m.id));
+        await run(async () => {
+          for (let i = 0; i < ids.length; i += 400) {
+            const b = writeBatch(db);
+            ids.slice(i, i + 400).forEach((id) => b.delete(doc(db, "memories", id)));
+            await b.commit();
+          }
+          items.forEach((m) => { if (m.provider === "firebase" && m.path && storage) deleteObject(sref(storage, m.path)).catch(() => {}); });
+          ids.forEach((id) => ADM.sel.delete(id));
+        }, `Deleted ${ids.length}`);
+      };
+    }, { compact: true });
+}
+
+actions.admRenameAlbum = (t) => {
+  const old = t.dataset.k;
+  openSheet("Rename album", `
+    <label class="field"><span>Album name</span><input id="alN" maxlength="40" value="${esc(old)}"></label>
+    <p class="muted small">If that name already exists, the two albums merge.</p>
+    <button class="btn primary block" id="alGo">Save</button>`,
+    (w, close) => {
+      $("#alGo", w).onclick = async () => {
+        const nn = $("#alN", w).value.trim();
+        if (!nn || nn === old) return close();
+        const ids = S.memories.filter((m) => m.album === old).map((m) => m.id);
+        close();
+        await run(() => batchUpdate(ids, { album: nn }), `Renamed (${ids.length} updated)`);
+        if (ADM.album === old) ADM.album = nn;
+      };
+    });
+};
+actions.admDelAlbum = (t) => {
+  const old = t.dataset.k;
+  openSheet(`Remove album “${old}”?`, `<p class="muted center">The photos and videos stay. They just won't be in this album any more.</p>
+    <div class="row gap"><button class="btn ghost grow" id="no">Keep</button><button class="btn danger grow" id="yes">Remove album</button></div>`,
+    (w, close) => {
+      $("#no", w).onclick = close;
+      $("#yes", w).onclick = async () => {
+        const ids = S.memories.filter((m) => m.album === old).map((m) => m.id);
+        close();
+        await run(() => batchUpdate(ids, { album: "" }), "Album removed");
+      };
+    }, { compact: true });
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && ADM.el && !$("#sheet-root").children.length && !$("#lightbox").classList.contains("open")) closeAdmin();
 });
 
 /* =====================================================================
