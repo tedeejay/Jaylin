@@ -393,17 +393,17 @@ function updateBadges() {
 /* ---- Free phone alerts through ntfy.sh (works when the app is closed) ----
    Each person subscribes (in the ntfy app) to their own topic: <shared code>-<their id>. */
 const ntfyTopicFor = (uid) => S.settings && S.settings.ntfyBase && uid ? `${S.settings.ntfyBase}-${String(uid).slice(0, 8).toLowerCase()}` : "";
-function ntfySend(title, message) {
+function ntfySend(title, message, toUid, onDone) {
   try {
-    if (!S.partner) return;
-    const topic = ntfyTopicFor(S.partner.id);
+    const uid = toUid || (S.partner && S.partner.id);
+    const topic = ntfyTopicFor(uid);
     if (!topic) return;
     fetch("https://ntfy.sh/", {
       method: "POST",
       headers: { "Content-Type": "text/plain" },
       body: JSON.stringify({ topic, title, message: String(message).slice(0, 140), click: location.origin + location.pathname, tags: ["purple_heart"] }),
       keepalive: true,
-    }).catch(() => {});
+    }).then((r) => onDone && onDone(r.ok ? "" : "ntfy.sh said " + r.status)).catch(() => onDone && onDone("Couldn't reach ntfy.sh"));
   } catch (_) {}
 }
 async function localNotify(title, body, tag) {
@@ -591,7 +591,7 @@ actions.openSettings = () => {
     ${uses("imgbb") ? `<label class="field"><span>imgbb API key (photos)</span><input id="sImgbb" type="password" autocomplete="off" placeholder="paste key" value="${esc(S.settings.imgbbKey || "")}"></label>` : ""}
     ${uses("cloudinary") ? `<div class="row gap"><label class="field grow"><span>Cloudinary cloud name</span><input id="sCloud" autocomplete="off" value="${esc(S.settings.cloudName || "")}"></label><label class="field grow"><span>Upload preset</span><input id="sPreset" autocomplete="off" value="${esc(S.settings.cloudPreset || "")}"></label></div>` : ""}
     <label class="field"><span>Phone alerts code (ntfy)</span><input id="sNtfy" autocomplete="off" placeholder="tap Make one" value="${esc(S.settings.ntfyBase || "")}"></label>
-    <div class="row gap"><button class="btn small" id="sNtfyGen" type="button">Make one</button><button class="btn ghost small" id="sNtfyTest" type="button">Send test to ${esc(pName())}</button></div>
+    <div class="row gap"><button class="btn small" id="sNtfyGen" type="button">Make one</button><button class="btn ghost small" id="sNtfyTest" type="button">Send test to this phone</button></div>
     <p class="muted" id="sNtfyHelp" style="font-size:.85rem;margin:.4rem 0 0"></p>
     <button class="btn primary block" id="sSave">Save</button>
     <hr>
@@ -628,9 +628,9 @@ actions.openSettings = () => {
       $("#sNtfyTest", w).onclick = async () => {
         const base = cleanCode(nt.value);
         if (!base) return toast("Make a code first");
-        if (!S.partner) return toast("Waiting for your love to log in once 💜");
         if (base !== S.settings.ntfyBase) { await upSettings({ ntfyBase: base }); }
-        S.settings.ntfyBase = base; ntfySend("💜 Test", `${myName()} is testing phone alerts`); toast("Test sent");
+        S.settings.ntfyBase = base;
+        ntfySend("💜 Test", "Phone alerts work!", S.me.uid, (err) => toast(err || "Test sent. It should pop up in the ntfy app in a few seconds", 5000));
       };
       $("#sLock", w).onclick = () => { close(); setTimeout(lockSheet, 280); };
       const ld = $("#sLockDelay", w); if (ld) ld.onchange = () => { try { localStorage.setItem(LOCK_DELAY_KEY, ld.value); } catch (_) {} };
