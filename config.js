@@ -4,25 +4,28 @@
 // ============================================================
 
 export const firebaseConfig = {
-  apiKey: "PASTE_YOUR_API_KEY",
-  authDomain: "PASTE_YOUR_PROJECT_ID.firebaseapp.com",
-  projectId: "PASTE_YOUR_PROJECT_ID",
-  storageBucket: "PASTE_YOUR_PROJECT_ID.firebasestorage.app",
-  messagingSenderId: "PASTE_SENDER_ID",
-  appId: "PASTE_APP_ID",
+  apiKey: "AIzaSyBMj4L9RqZo0H5R3-63O-vjmo22Z1ILKsw",
+  authDomain: "jaydee-d52d3.firebaseapp.com",
+  projectId: "jaydee-d52d3",
+  storageBucket: "jaydee-d52d3.firebasestorage.app",
+  messagingSenderId: "101245142424",
+  appId: "1:101245142424:web:681af998a012cb308ad7ed",
 };
 
 export const APP = {
-  // PHOTOS (Memories + chat images): "imgbb" | "firebase" | "cloudinary"
-  //   "imgbb" is free, no credit card, works on the free Firebase Spark plan (GUIDE.md Step 6).
-  imageProvider: "imgbb",
+  // Where uploads go. Options: "dbimg" | "imgbb" | "cloudinary" | "firebase"
+  //   "dbimg"  = free, photos AND videos (up to 75 MB each). Put your API key in the app:
+  //              Settings (gear icon) > dbimg API key. No code needed. See GUIDE.md Step 6.
+  //   "imgbb"  = free, photos only.   "firebase" = needs the Blaze plan (credit card).
+  imageProvider: "dbimg",   // Memories + chat photos
+  videoProvider: "dbimg",   // use "none" for photos only
 
-  // VIDEOS: imgbb can't host videos. Choose "none" (photos only), "cloudinary" or "firebase".
-  videoProvider: "none",
+  // Optional: you can put the dbimg key here instead of in the app's Settings
+  dbimg: { apiKey: "" },
 
-  // Get a free key at https://api.imgbb.com  (log in to imgbb, then click "Get API key")
+  // Only needed if you choose "imgbb"
   imgbb: {
-    apiKey: "PASTE_YOUR_IMGBB_API_KEY",
+    apiKey: "",
   },
 
   // Only needed if a provider above is "cloudinary"
@@ -38,6 +41,6 @@ export const APP = {
   vapidKey: "",
 
   appName: "Us",
-  maxVideoMB: 100,   // bigger videos are skipped
+  maxVideoMB: 75,    // bigger videos are skipped (dbimg's limit is 75 MB)
   imageMaxPx: 2000,  // photos are shrunk to this size before upload (saves space)
 };

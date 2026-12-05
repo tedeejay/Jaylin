@@ -143,6 +143,7 @@ const S = {
 };
 const unsubs = [];
 let timers = [];
+const dbimgKey = () => (S.settings && S.settings.dbimgKey) || (APP.dbimg && APP.dbimg.apiKey) || "";
 const myName = () => S.users[S.me?.uid]?.name || "You";
 const pName = () => S.partner?.name || "Your love";
 const nm = (uid) => (uid === S.me.uid ? myName() : pName());
@@ -556,6 +557,7 @@ actions.openSettings = () => {
       ${p ? `<label class="field grow"><span>${esc(pName())}'s birthday</span><input id="sPB" type="date" value="${esc(p.birthday || "")}"></label>` : ""}
     </div>
     <label class="field"><span>Together since (our anniversary)</span><input id="sStart" type="date" value="${esc(S.settings.startDate || "")}"></label>
+    ${APP.imageProvider === "dbimg" || APP.videoProvider === "dbimg" ? `<label class="field"><span>dbimg API key (for photo &amp; video uploads)</span><input id="sDbimg" type="password" autocomplete="off" placeholder="dbimg_…" value="${esc(S.settings.dbimgKey || "")}"></label>` : ""}
     <button class="btn primary block" id="sSave">Save</button>
     <hr>
     <div class="set-row"><div><b>Notifications</b><small>${notifState === "granted" ? "On for this device" : notifState === "denied" ? "Blocked in your browser settings" : notifState === "unsupported" ? "Not supported here" : "Get nudges from your love"}</small></div>
@@ -570,7 +572,8 @@ actions.openSettings = () => {
         const b1 = $("#sMyB", w).value, start = $("#sStart", w).value;
         const writes = [upUser({ ...(name ? { name } : {}), birthday: b1 || deleteField() })];
         if (p && $("#sPB", w)) writes.push(upUser({ birthday: $("#sPB", w).value || deleteField() }, p.id));
-        writes.push(upSettings({ startDate: start || deleteField() }));
+        const dk = $("#sDbimg", w);
+        writes.push(upSettings({ startDate: start || deleteField(), ...(dk ? { dbimgKey: dk.value.trim() || deleteField() } : {}) }));
         await Promise.all(writes); toast("Saved 💜"); close();
       };
       const n = $("#sNotif", w); if (n) n.onclick = async () => { await enablePush(); close(); };
@@ -1387,10 +1390,11 @@ async function compressImage(file, maxPx = 2000, quality = 0.85) {
   } catch (_) { return file; }
 }
 
-function postForm(url, fd, onProgress, parse) {
+function postForm(url, fd, onProgress, parse, headers = {}) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
+    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     xhr.onload = () => {
       let r = {};
@@ -1406,6 +1410,18 @@ function postForm(url, fd, onProgress, parse) {
 function uploadFile(file, folder, onProgress) {
   const isVideo = file.type.startsWith("video");
   const provider = isVideo ? APP.videoProvider : APP.imageProvider;
+  if (provider === "dbimg") {
+    const key = dbimgKey();
+    if (!key) return Promise.reject(new Error("Add your dbimg API key in Settings (gear icon) first"));
+    const fd = new FormData();
+    fd.append("file", file);
+    return postForm("https://dbimg.app/api/upload", fd, onProgress, (r) => {
+      if (!r.directUrl) throw new Error("no url");
+      return { url: /^https?:/.test(r.directUrl) ? r.directUrl : "https://dbimg.app" + r.directUrl, path: r.shortId || r.id || "", provider: "dbimg" };
+    }, { Authorization: "Bearer " + key }).catch((e) => {
+      throw e.message === "Network error" ? new Error("dbimg didn't accept the upload from this site (network/CORS). Switch provider in config.js") : e;
+    });
+  }
   if (provider === "imgbb") {
     const key = APP.imgbb && APP.imgbb.apiKey;
     if (!key || key.includes("PASTE")) return Promise.reject(new Error("imgbb API key isn't set in config.js"));

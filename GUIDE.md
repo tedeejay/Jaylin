@@ -5,8 +5,7 @@ No coding needed — you only edit **config.js** and the two **rules** files.
 
 > **Read this first — photos and videos.**
 > Firebase's own **Cloud Storage now requires the "Blaze" pay-as-you-go plan** (credit card on file). Everything else (login, chat, letters, games, countdowns) works on the free **Spark** plan.
-> So this app saves **photos on imgbb** (free, no card) by default. Photos in Memories and chat images both go there.
-> imgbb **can't host videos**, so by default the app is photos-only. Step 6 shows how to add videos later if you want them.
+> So this app uploads photos **and videos** to **dbimg** (free, up to 75 MB per file). You paste its API key **inside the app** (Settings), not in code.
 
 ---
 
@@ -57,33 +56,21 @@ No coding needed — you only edit **config.js** and the two **rules** files.
 5. In the pasted text, replace `YOUR_EMAIL@example.com` and `HER_EMAIL@example.com` with your two lowercase emails.
 6. Click **Publish**.
 
-## Step 6 — Photos: set up imgbb (free, no card)
+## Step 6 — Photos & videos: get a dbimg API key (free)
 
-1. Go to <https://imgbb.com> and create a free account (or sign in).
-2. Open <https://api.imgbb.com> and click **Get API key**. Copy the key.
-3. In `config.js` (you'll do this properly in Step 8) set:
-   ```js
-   imageProvider: "imgbb",
-   imgbb: { apiKey: "your-key-here" },
-   ```
-4. You can skip Firebase Storage and `storage.rules` entirely — you're not using them.
+1. Go to <https://dbimg.app>, create a free account, and open its **Developers / API** page to create an **API key** (it looks like `dbimg_...`). Copy it.
+2. You'll paste it **inside the app** in Step 12 (Settings, gear icon, "dbimg API key"). Your girlfriend doesn't need to — it's saved to your private database and shared automatically.
+3. You can skip Firebase Storage and `storage.rules` completely.
 
-**Uploading:** nothing special. In the app go to **Memories → ＋ Add**, pick photos from your phone's gallery, add a caption / date / album, and tap **Upload**. Photos are shrunk on your phone first (max 2000 px) so uploads are fast. The 💬 chat photo button uses the same route.
+**Uploading (no code ever):** Memories → ＋ Add → pick photos/videos from your phone gallery → caption / date / album → Upload. The 📷 button in chat uses the same route. Photos are shrunk on your phone first.
 
-**Honest trade-offs of imgbb:**
-- Photos live at long, hard-to-guess web links rather than behind your login rules. Anyone who somehow got a specific link could open that one photo. The links are never shown anywhere public.
-- Deleting a memory in the app removes it from the app, but the file stays in your imgbb account. You can delete it at <https://imgbb.com> → your profile → Albums, or use the delete link stored with each upload.
-- The API key sits in `config.js` on a public repo, so someone could copy it and upload to your imgbb account. If you ever see strange uploads, make a new key at api.imgbb.com and paste it in.
-- Check imgbb's current terms and limits on their site.
-
-### Want videos too? (optional)
-
-imgbb only accepts images. Pick one for videos:
-
-- **Cloudinary (free, no card):** sign up at <https://cloudinary.com>, copy your **Cloud name**, then **Settings → Upload → Upload presets → Add upload preset** with **Signing mode = Unsigned**. In `config.js` set `videoProvider: "cloudinary"` and fill in `cloudinary: { cloudName: "...", uploadPreset: "..." }`.
-- **Firebase Storage (needs Blaze + card):** **Build → Storage → Get started**, choose a US region, paste `storage.rules` (replace the two emails) and publish. Set `videoProvider: "firebase"`. Add a $1 budget alert in Google Cloud → Billing.
-
-With `videoProvider: "none"` the picker only shows photos.
+**Good to know:**
+- Videos up to **75 MB** each. Longer clips: trim them first.
+- Free dbimg API keys allow about **1,000 uploads a day**, far more than you need.
+- Files are stored at hard-to-guess links, not behind your login. Anyone with a specific link could open that one file.
+- Deleting a memory in the app removes it from the app, not from your dbimg account (delete it there if you want it gone).
+- Check dbimg's current terms and limits on their site; free tiers change.
+- **If uploads fail with a "network/CORS" message**, dbimg isn't allowing uploads from your site. Open `config.js` and change both providers: `imageProvider: "imgbb"` (free key at <https://api.imgbb.com>, paste it into `imgbb: { apiKey }`) and `videoProvider: "none"` (photos only) or `"cloudinary"`.
 
 ## Step 7 — (Optional) Allow your site address
 
@@ -102,7 +89,7 @@ After Step 10 you'll have an address like `yourname.github.io`. In **Authenticat
 1. Create a free account at <https://github.com> if you don't have one.
 2. Click **+ → New repository**. Name it (e.g. `us`). Choose **Public** (free GitHub Pages needs a public repo on free accounts). Tick **Add a README** → **Create repository**.
    - Your data is **not** in the repo. Only the code is public; your messages and photos live in Firebase behind your login.
-3. In the repo click **Add file → Upload files**. Drag in **everything inside the folder** (your imgbb key goes in `config.js` first): `index.html`, `style.css`, `app.js`, `config.js`, `manifest.json`, `service-worker.js` **and the `icons` folder**.
+3. In the repo click **Add file → Upload files**. Drag in **everything inside the folder** : `index.html`, `style.css`, `app.js`, `config.js`, `manifest.json`, `service-worker.js` **and the `icons` folder**.
    - Don't need to upload `functions/`, `GUIDE.md` or the `.rules` files (you already pasted the rules).
 4. Click **Commit changes**.
 
@@ -123,7 +110,7 @@ Open it, log in with your email and password.
 ## Step 12 — First-run checklist
 
 1. First login asks for **your name**. Your girlfriend does the same on her phone.
-2. Tap the **⚙ gear** → set both **birthdays** and your **anniversary / together since** date → **Save**.
+2. Tap the **⚙ gear** → set both **birthdays**, your **anniversary / together since** date, and paste your **dbimg API key** → **Save**.
 3. Tap **Enable notifications** in the same settings sheet.
 4. Add a first photo in **Memories → ＋ Add** (it opens your phone's gallery — no code editing ever).
 
@@ -145,7 +132,7 @@ Open it, log in with your email and password.
 ## Notifications — what works and what doesn't
 
 - **Works with no extra setup (free):** while the app is open, or just recently in the background, you get alerts and the 💜 animation when she messages, taps "thinking of you", etc.
-- **A closed app can't be woken up for free.** Reliable push when the app is fully closed needs a small server function, which needs the **Blaze** plan. If you only use imgbb you are still on the free Spark plan, so this part is optional (and needs upgrading to Blaze). On iPhone, push only works for apps **installed to the Home Screen** (iOS 16.4+).
+- **A closed app can't be woken up for free.** Reliable push when the app is fully closed needs a small server function, which needs the **Blaze** plan. If you only use dbimg or imgbb you are still on the free Spark plan, so this part is optional (and needs upgrading to Blaze). On iPhone, push only works for apps **installed to the Home Screen** (iOS 16.4+).
 
 ### Optional: push when the app is closed
 
@@ -176,8 +163,7 @@ Open it, log in with your email and password.
 | "Firebase isn't set up yet" on the login screen | `config.js` still has `PASTE_...` values. |
 | "This account isn't allowed" / "Permission denied" | The emails in `firestore.rules` must match the login emails exactly, in lowercase. Re-publish the rules. |
 | Page is blank or 404 | In Step 10 the branch must be `main` and `/ (root)`. File names are case-sensitive. |
-| Photos won't upload | Check the imgbb key in `config.js` (no extra spaces) and that `imageProvider` is `"imgbb"`. Very large GIFs can exceed imgbb's size limit. |
-| Videos won't upload | Set `videoProvider` in `config.js` (imgbb can't host videos). For Cloudinary the preset must be **Unsigned**. |
+| Photos/videos won't upload | Gear → check the dbimg API key (no spaces). Videos over 75 MB are skipped. If the message mentions network/CORS, see the note under Step 6. |
 | Changes don't show after I update files | The app caches itself. Change `VERSION = "us-v1"` to `"us-v2"` in `service-worker.js`, upload, then close and reopen the app. |
 | Videos won't play on Android | iPhone `.mov` files sometimes don't play in Chrome. Short MP4s are safest. |
 | Games say "unlock once your love has logged in" | She needs to log in once so the app knows her account. |
