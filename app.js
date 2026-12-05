@@ -2098,12 +2098,13 @@ function handleBack() {
 }
 let lastBack = 0, exitingApp = false;
 function armBack() {
-  // Browsers only keep history entries made after the person has touched the page, so arm on first touch.
-  if (history.state && history.state.us) return;
-  history.replaceState({ us: "guard" }, "");
-  history.pushState({ us: "app" }, "");
+  // Chrome ignores history entries made before a real tap finishes (touchstart/pointerdown don't count),
+  // so arm on pointerup/click/keydown, and re-check on every tap.
+  const st = history.state;
+  if (!st || !st.us) { history.replaceState({ us: "guard" }, ""); history.pushState({ us: "app" }, ""); }
+  else if (st.us === "guard") history.pushState({ us: "app" }, "");
 }
-["pointerdown", "touchstart", "keydown"].forEach((ev) => window.addEventListener(ev, armBack, { once: true, capture: true, passive: true }));
+["pointerup", "click", "touchend", "keydown"].forEach((ev) => window.addEventListener(ev, armBack, { capture: true, passive: true }));
 window.addEventListener("popstate", (e) => {
   if (exitingApp) return;
   if (!e.state || e.state.us !== "guard") return;
