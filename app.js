@@ -390,6 +390,22 @@ function updateBadges() {
 }
 
 /* ---------- local notifications (app open/backgrounded) ---------- */
+/* ---- Free phone alerts through ntfy.sh (works when the app is closed) ----
+   Each person subscribes (in the ntfy app) to their own topic: <shared code>-<their id>. */
+const ntfyTopicFor = (uid) => S.settings && S.settings.ntfyBase && uid ? `${S.settings.ntfyBase}-${String(uid).slice(0, 8).toLowerCase()}` : "";
+function ntfySend(title, message) {
+  try {
+    if (!S.partner) return;
+    const topic = ntfyTopicFor(S.partner.id);
+    if (!topic) return;
+    fetch("https://ntfy.sh/", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ topic, title, message: String(message).slice(0, 140), click: location.origin + location.pathname, tags: ["purple_heart"] }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch (_) {}
+}
 async function localNotify(title, body, tag) {
   try {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
@@ -512,7 +528,7 @@ actions.sendPing = async (btn) => {
   if (!S.partner) return toast("Waiting for your love to log in once 💜");
   btn.classList.remove("pop"); void btn.offsetWidth; btn.classList.add("pop");
   burstHearts(10); haptic([15, 30, 15]);
-  try { await addDoc(collection(db, "pings"), { from: S.me.uid, createdAt: serverTimestamp() }); }
+  try { await addDoc(collection(db, "pings"), { from: S.me.uid, createdAt: serverTimestamp() }); ntfySend("💜 Thinking of you", `${myName()} sent you a little heart`); }
   catch (e) { toast("Couldn't send. Check your connection."); }
 };
 
@@ -574,6 +590,9 @@ actions.openSettings = () => {
     ${APP.imageProvider === "dbimg" || APP.videoProvider === "dbimg" ? `<label class="field"><span>dbimg API key (for photo &amp; video uploads)</span><input id="sDbimg" type="password" autocomplete="off" placeholder="dbimg_…" value="${esc(S.settings.dbimgKey || "")}"></label>` : ""}
     ${uses("imgbb") ? `<label class="field"><span>imgbb API key (photos)</span><input id="sImgbb" type="password" autocomplete="off" placeholder="paste key" value="${esc(S.settings.imgbbKey || "")}"></label>` : ""}
     ${uses("cloudinary") ? `<div class="row gap"><label class="field grow"><span>Cloudinary cloud name</span><input id="sCloud" autocomplete="off" value="${esc(S.settings.cloudName || "")}"></label><label class="field grow"><span>Upload preset</span><input id="sPreset" autocomplete="off" value="${esc(S.settings.cloudPreset || "")}"></label></div>` : ""}
+    <label class="field"><span>Phone alerts code (ntfy)</span><input id="sNtfy" autocomplete="off" placeholder="tap Make one" value="${esc(S.settings.ntfyBase || "")}"></label>
+    <div class="row gap"><button class="btn small" id="sNtfyGen" type="button">Make one</button><button class="btn ghost small" id="sNtfyTest" type="button">Send test to ${esc(pName())}</button></div>
+    <p class="muted" id="sNtfyHelp" style="font-size:.85rem;margin:.4rem 0 0"></p>
     <button class="btn primary block" id="sSave">Save</button>
     <hr>
     <div class="set-row"><div><b>App passcode</b><small>${lockInfo() ? "On for this device" : "Ask for a code when this device opens the app"}</small></div><button class="btn small" id="sLock">${lockInfo() ? "Change" : "Set"}</button></div>
@@ -592,11 +611,26 @@ actions.openSettings = () => {
         const writes = [upUser({ ...(name ? { name } : {}), birthday: b1 || deleteField() })];
         if (p && $("#sPB", w)) writes.push(upUser({ birthday: $("#sPB", w).value || deleteField() }, p.id));
         const extra = {};
-        [["sDbimg", "dbimgKey"], ["sImgbb", "imgbbKey"], ["sCloud", "cloudName"], ["sPreset", "cloudPreset"]].forEach(([id, k]) => {
-          const el = $("#" + id, w); if (el) extra[k] = el.value.trim() || deleteField();
+        [["sDbimg", "dbimgKey"], ["sImgbb", "imgbbKey"], ["sCloud", "cloudName"], ["sPreset", "cloudPreset"], ["sNtfy", "ntfyBase"]].forEach(([id, k]) => {
+          const el = $("#" + id, w); if (el) extra[k] = (k === "ntfyBase" ? el.value.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40) : el.value.trim()) || deleteField();
         });
         writes.push(upSettings({ startDate: start || deleteField(), ...extra }));
         await Promise.all(writes); toast("Saved 💜"); close();
+      };
+      const nt = $("#sNtfy", w), nh = $("#sNtfyHelp", w);
+      const cleanCode = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+      const showNtfy = () => {
+        const base = cleanCode(nt.value);
+        nh.innerHTML = base ? `1) Install the free <b>ntfy</b> app. 2) Tap <b>+</b> and subscribe to this topic on <b>your</b> phone:<br><b style="user-select:all;word-break:break-all">${esc(base + "-" + String(S.me.uid).slice(0, 8).toLowerCase())}</b><br>3) Press <b>Save</b>. ${esc(pName())} subscribes to the topic shown in <i>her</i> Settings.` : "Tap “Make one”, then Save. Both phones then show their own topic to subscribe to.";
+      };
+      nt.oninput = showNtfy; showNtfy();
+      $("#sNtfyGen", w).onclick = () => { const r = crypto.getRandomValues(new Uint8Array(8)); nt.value = "us" + Array.from(r, (x) => x.toString(36)).join("").slice(0, 14); showNtfy(); };
+      $("#sNtfyTest", w).onclick = async () => {
+        const base = cleanCode(nt.value);
+        if (!base) return toast("Make a code first");
+        if (!S.partner) return toast("Waiting for your love to log in once 💜");
+        if (base !== S.settings.ntfyBase) { await upSettings({ ntfyBase: base }); }
+        S.settings.ntfyBase = base; ntfySend("💜 Test", `${myName()} is testing phone alerts`); toast("Test sent");
       };
       $("#sLock", w).onclick = () => { close(); setTimeout(lockSheet, 280); };
       const ld = $("#sLockDelay", w); if (ld) ld.onchange = () => { try { localStorage.setItem(LOCK_DELAY_KEY, ld.value); } catch (_) {} };
@@ -695,6 +729,7 @@ async function sendMessage({ text = "", imageUrl = null }) {
       replyTo: replyTo || null, reactions: {}, readBy: [S.me.uid],
     });
     upUser({ typingAt: deleteField() }).catch(() => {});
+    ntfySend(myName(), text.trim() || "📷 Photo");
   } catch (e) { toast("Message not sent — check your connection."); }
 }
 
@@ -1109,6 +1144,7 @@ actions.writeLetter = () => {
         try {
           await addDoc(collection(db, "letters"), { from: S.me.uid, to: S.partner.id, title: title.value.trim(), body: b, openWhen, unlockAt, openedAt: null, createdAt: serverTimestamp() });
           try { localStorage.removeItem("letterDraft"); } catch (_) {}
+          ntfySend("💌 New letter", `${myName()} wrote you a letter`);
           close(); burstHearts(12); toast("Sent 💌");
           S.letterTab = "sent"; invalidate("letters");
         } catch (e) { btn.disabled = false; toast("Couldn't send. Try again."); }
