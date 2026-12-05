@@ -4,12 +4,12 @@
 // ============================================================
 
 export const firebaseConfig = {
-  apiKey: "AIzaSyBMj4L9RqZo0H5R3-63O-vjmo22Z1ILKsw",
-  authDomain: "jaydee-d52d3.firebaseapp.com",
-  projectId: "jaydee-d52d3",
-  storageBucket: "jaydee-d52d3.firebasestorage.app",
-  messagingSenderId: "101245142424",
-  appId: "1:101245142424:web:681af998a012cb308ad7ed",
+  apiKey: "AIzaSyBwLwM98bPOurSjd3H4aRFVYpajiuBdGc8",
+  authDomain: "jay-dee-89f72.firebaseapp.com",
+  projectId: "jay-dee-89f72",
+  storageBucket: "jay-dee-89f72.firebasestorage.app",
+  messagingSenderId: "221843851378",
+  appId: "1:221843851378:web:dcee86bcb8aa0201101aeb",
 };
 
 export const APP = {
