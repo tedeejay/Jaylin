@@ -1,5 +1,5 @@
 /* Us — service worker: offline app shell + push notifications */
-const VERSION = "us-2026-12-05e";
+const VERSION = "us-2026-12-05f";
 const SHELL = [
   "./",
   "index.html",
@@ -9,6 +9,7 @@ const SHELL = [
   "manifest.json",
   "icons/icon-192.png",
   "icons/icon-512.png",
+  "icons/login-bg.jpg",
 ];
 
 self.addEventListener("install", (e) => {
