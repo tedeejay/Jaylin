@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Only the two of you. Use LOWERCASE emails, exactly as in Authentication > Users.
+    function isUs() {
+      return request.auth != null
+        && request.auth.token.email in [
+          'YOUR_EMAIL@example.com',
+          'HER_EMAIL@example.com'
+        ];
+    }
+
+    // Everything in the app (chat, letters, games, memories, users...) is shared by the two of you.
+    // Anyone else, logged in or not, is denied automatically.
+    match /{document=**} {
+      allow read, write: if isUs();
+    }
+  }
+}

@@ -1,0 +1,25 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isUs() {
+      return request.auth != null
+        && request.auth.token.email in [
+          'YOUR_EMAIL@example.com',
+          'HER_EMAIL@example.com'
+        ];
+    }
+
+    match /{allPaths=**} {
+      allow read: if isUs();
+
+      // Only photos/videos, max 150 MB each
+      allow create, update: if isUs()
+        && request.resource.size < 150 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+            || request.resource.contentType.matches('video/.*'));
+
+      allow delete: if isUs();
+    }
+  }
+}
