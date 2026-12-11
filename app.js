@@ -3,6 +3,7 @@
    Sections: setup · helpers · auth · home · settings · chat
    (dates · letters · games · memories · push · boot are further down)
    ===================================================================== */
+import { TOD } from "./tod.js";
 import { firebaseConfig, APP } from "./config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import {
@@ -1155,7 +1156,7 @@ actions.writeLetter = () => {
 /* =====================================================================
    GAMES (all state lives in Firestore → both phones update live)
    ===================================================================== */
-const GAMES = [["ttt", "Tic‑Tac‑Toe", "❌"], ["c4", "Connect 4", "🟡"], ["mem", "Memory", "🃏"], ["wyr", "Would you rather", "🤔"]];
+const GAMES = [["ttt", "Tic‑Tac‑Toe", "❌"], ["c4", "Connect 4", "🟡"], ["mem", "Memory", "🃏"], ["wyr", "Would you rather", "🤔"], ["tod", "Truth or Dare", "🔥"]];
 const MEM_EMOJI = ["🌹", "🍓", "🌙", "🦋", "🍕", "🎈", "🐱", "🍦", "⭐", "🌈", "🍒", "🐻", "🎧", "🌻", "🍩", "☕"];
 const TTT_LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 const WYR = [
@@ -1192,6 +1193,7 @@ function defaultGame(id, prev) {
     const emo = shuffle(MEM_EMOJI).slice(0, 8);
     return { ...base, deck: shuffle([...emo, ...emo]), matched: Array(16).fill(false), flipped: [], over: false, pairs: { [a]: 0, [b]: 0 } };
   }
+  if (id === "tod") return { ...base, level: (prev && prev.level) || "spicy", apart: prev ? !!prev.apart : true, card: null, seen: [], skips: { [a]: 3, [b]: 3 }, scores: { [a]: 0, [b]: 0 } };
   const q = Math.floor(Math.random() * WYR.length);
   return { players: [a, b], round, scores: {}, qIdx: q, seen: [q], answers: {}, synced: prev ? prev.synced || 0 : 0, total: prev ? prev.total || 0 : 0 };
 }
@@ -1221,18 +1223,19 @@ async function gameTx(id, fn) {
 function gameFresh(id, g) {
   if (id === "ttt" || id === "c4") return !g.board.some(Boolean);
   if (id === "mem") return !g.matched.some(Boolean) && !g.flipped.length;
+  if (id === "tod") return !g.card && !((g.scores && (g.scores[g.players[0]] || 0) + (g.scores[g.players[1]] || 0)) || 0);
   return false;
 }
 function myTurnAny() {
   if (!S.partner) return false;
   const me = S.me.uid;
-  return ["ttt", "c4", "mem"].some((id) => { const g = S.games[id]; return g && g.turn === me && !g.winner && !g.over && !gameFresh(id, g); })
+  return ["ttt", "c4", "mem", "tod"].some((id) => { const g = S.games[id]; return g && g.turn === me && !g.winner && !g.over && !gameFresh(id, g); })
     || (S.games.wyr && S.games.wyr.answers && S.games.wyr.answers[S.partner.id] && !S.games.wyr.answers[me]);
 }
 function gameNotify(before, after) {
   if (!S.partner || S.tab === "games") return;
   const me = S.me.uid;
-  ["ttt", "c4", "mem"].forEach((id) => {
+  ["ttt", "c4", "mem", "tod"].forEach((id) => {
     const b = before[id], a = after[id];
     if (b && a && b.turn !== me && a.turn === me && !a.winner && !a.over) toast(`🎮 ${pName()} made a move in ${GAMES.find((g) => g[0] === id)[1]}`);
   });
@@ -1262,7 +1265,7 @@ RENDER.games = function renderGames() {
   let body = "";
   if (!S.partner) body = `<div class="empty"><div class="big">🎮</div><p>Games unlock once your love has logged in for the first time.</p></div>`;
   else if (!g) { body = `<div class="empty"><div class="spinner"></div></div>`; ensureGame(S.game); }
-  else body = { ttt: tttView, c4: c4View, mem: memView, wyr: wyrView }[S.game](g);
+  else body = { ttt: tttView, c4: c4View, mem: memView, wyr: wyrView, tod: todView }[S.game](g);
   el.innerHTML = tabs + body + `<div class="spacer"></div>`;
   if (S.game === "mem" && g) scheduleMemResolve(g);
 };
@@ -1431,6 +1434,60 @@ actions.wyrNext = () => {
     if (!pool.length) { seen = []; pool = WYR.map((_, i) => i).filter((i) => i !== g.qIdx); }
     const q = pick(pool);
     return { qIdx: q, seen: [...seen, q], answers: {} };
+  });
+};
+
+/* --- Truth or Dare --- */
+const TOD_LEVELS = [["sweet", "💜 Sweet"], ["spicy", "🔥 Spicy"], ["wild", "🌶️ Wild"]];
+function todView(g) {
+  const me = S.me.uid, mineTurn = g.turn === me;
+  const names = (uid) => (uid === me ? "You" : esc(pName()));
+  const chips = TOD_LEVELS.map(([k, l]) => `<button class="tod-chip ${g.level === k ? "on" : ""}" data-act="todLevel" data-k="${k}">${l}</button>`).join("");
+  const dist = `<button class="tod-chip ${g.apart ? "on" : ""}" data-act="todApart">${g.apart ? "📱 Far apart" : "🤝 Together"}</button>`;
+  let main;
+  if (!g.card) {
+    main = mineTurn
+      ? `<div class="tod-card"><div class="tod-q">Your turn 💜</div><div class="tod-btns"><button class="btn primary" data-act="todChoose" data-k="t">Truth</button><button class="btn primary dare" data-act="todChoose" data-k="d">Dare</button></div></div>`
+      : `<div class="tod-card"><div class="tod-q">${esc(pName())} is choosing…</div><p class="muted center small">Truth or dare? Don't peek 👀</p></div>`;
+  } else {
+    const left = (g.skips || {})[me] || 0;
+    main = `<div class="tod-card ${g.card.kind === "d" ? "dare" : ""}"><div class="tod-kind">${g.card.kind === "d" ? "DARE" : "TRUTH"} · ${esc(TOD_LEVELS.find((x) => x[0] === g.card.level)[1])}</div><div class="tod-text">${esc(g.card.text)}</div>
+      <p class="muted center small">${mineTurn ? "Your turn to answer" : `${esc(pName())} has to do this`}</p>
+      ${mineTurn ? `<div class="tod-btns"><button class="btn primary" data-act="todDone">Done ✓</button><button class="btn ghost" data-act="todSkip" ${left ? "" : "disabled"}>Skip (${left} left)</button></div>` : ""}</div>`;
+  }
+  return `${scoreboard(g)}<div class="tod-chips">${chips}${dist}</div>${main}
+    <button class="btn ghost block" data-act="gameNew" data-k="tod">Reset game</button>`;
+}
+function todDraw(g, kind) {
+  const bank = TOD[g.level][kind];
+  const ids = bank.map((_, i) => i).filter((i) => !(g.apart && bank[i][0] === "@"));
+  const key = (i) => g.level[0] + kind + i;
+  let seen = g.seen || [];
+  let pool = ids.filter((i) => !seen.includes(key(i)));
+  if (!pool.length) { seen = seen.filter((s) => !s.startsWith(g.level[0] + kind)); pool = ids; }
+  const i = pick(pool);
+  return { seen: [...seen, key(i)], card: { kind, level: g.level, text: bank[i].replace(/^@/, "") } };
+}
+actions.todLevel = (t) => { gameTx("tod", (g) => (g.level === t.dataset.k ? null : { level: t.dataset.k })); };
+actions.todApart = () => { gameTx("tod", (g) => ({ apart: !g.apart })); };
+actions.todChoose = (t) => {
+  haptic(8);
+  gameTx("tod", (g) => (g.turn !== S.me.uid || g.card ? null : todDraw(g, t.dataset.k)));
+};
+actions.todDone = () => {
+  haptic(10);
+  gameTx("tod", (g) => {
+    if (g.turn !== S.me.uid || !g.card) return null;
+    const other = g.players.find((p) => p !== S.me.uid);
+    return { card: null, turn: other, scores: { ...(g.scores || {}), [S.me.uid]: ((g.scores || {})[S.me.uid] || 0) + 1 } };
+  });
+};
+actions.todSkip = () => {
+  gameTx("tod", (g) => {
+    if (g.turn !== S.me.uid || !g.card) return null;
+    const left = (g.skips || {})[S.me.uid] || 0;
+    if (!left) return null;
+    return { ...todDraw(g, g.card.kind), skips: { ...(g.skips || {}), [S.me.uid]: left - 1 } };
   });
 };
 
@@ -1699,468 +1756,4 @@ function editMemorySheet(m, after) {
       };
     });
 }
-document.addEventListener("keydown", (e) => {
-  if (!$("#lightbox").classList.contains("open")) return;
-  if (e.key === "Escape") closeLightbox();
-  if (e.key === "ArrowRight") actions.lbNext();
-  if (e.key === "ArrowLeft") actions.lbPrev();
-});
-
-
-/* =====================================================================
-   MEMORIES ADMIN  (manage / bulk-edit everything in one place)
-   ===================================================================== */
-const ADM = { view: "memories", el: null, q: "", album: "all", type: "all", fav: false, sort: "new", sel: new Set() };
-
-async function run(fn, okMsg) {
-  try { await fn(); if (okMsg) toast(okMsg); }
-  catch (e) { console.error(e); toast("Couldn't save. Check your connection and rules."); }
-}
-async function batchUpdate(ids, patch) {
-  for (let i = 0; i < ids.length; i += 400) {
-    const b = writeBatch(db);
-    ids.slice(i, i + 400).forEach((id) => b.update(doc(db, "memories", id), patch));
-    await b.commit();
-  }
-}
-function admFiltered() {
-  const q = ADM.q.trim().toLowerCase();
-  let list = S.memories.filter((m) =>
-    (ADM.album === "all" || (ADM.album === "__none" ? !m.album : m.album === ADM.album)) &&
-    (ADM.type === "all" || m.type === ADM.type) && (!ADM.fav || m.fav) &&
-    (!q || (m.caption || "").toLowerCase().includes(q) || (m.album || "").toLowerCase().includes(q)));
-  if (ADM.sort === "old") list = [...list].reverse();
-  return list;
-}
-function admRow(m) {
-  const sel = ADM.sel.has(m.id);
-  return `<div class="adm-row ${sel ? "sel" : ""}">
-    <input type="checkbox" data-act="admSel" data-id="${m.id}" ${sel ? "checked" : ""} aria-label="Select">
-    <div class="adm-thumb" data-act="admOpen" data-id="${m.id}">${mediaThumb(m)}</div>
-    <div class="adm-info grow" data-act="admEdit" data-id="${m.id}"><b>${esc(m.caption || "No caption")}</b>
-      <small>${m.date ? fmtDate(parseYmd(m.date)) : "No date"} · ${m.type === "video" ? "Video" : "Photo"}${m.album ? " · " + esc(m.album) : ""}${m.by ? " · " + esc(nm(m.by)) : ""}</small></div>
-    <div class="adm-acts">
-      <button class="icon-btn sm ${m.fav ? "fav-on" : ""}" data-act="admFav" data-id="${m.id}" aria-label="Favorite">${m.fav ? "♥" : "♡"}</button>
-      <button class="icon-btn sm" data-act="admEdit" data-id="${m.id}" aria-label="Edit">✎</button>
-      <button class="icon-btn sm" data-act="admDel" data-id="${m.id}" aria-label="Delete">🗑</button>
-    </div></div>`;
-}
-function renderAdmin() {
-  if (!ADM.el) return;
-  const delItems = admDeletedItems();
-  $("#admTabM", ADM.el).classList.toggle("on", ADM.view !== "deleted");
-  const dt = $("#admTabD", ADM.el);
-  dt.classList.toggle("on", ADM.view === "deleted");
-  dt.textContent = `Deleted${delItems.length ? ` (${delItems.length})` : ""}`;
-  $(".adm-body", ADM.el).classList.toggle("deleted-view", ADM.view === "deleted");
-  if (ADM.view === "deleted") {
-    $("#admStats", ADM.el).textContent = delItems.length ? `${delItems.length} deleted` : "";
-    $("#admDeleted", ADM.el).innerHTML = admDeletedHTML(delItems);
-    return;
-  }
-  const all = S.memories, ids = new Set(all.map((m) => m.id));
-  [...ADM.sel].forEach((id) => { if (!ids.has(id)) ADM.sel.delete(id); });
-  const albums = {};
-  all.forEach((m) => { if (m.album) albums[m.album] = (albums[m.album] || 0) + 1; });
-  if (ADM.album !== "all" && ADM.album !== "__none" && !albums[ADM.album]) ADM.album = "all";
-  const photos = all.filter((m) => m.type !== "video").length;
-  $("#admStats", ADM.el).textContent = `${photos} photos · ${all.length - photos} videos · ${all.filter((m) => m.fav).length} ♥`;
-  const none = all.filter((m) => !m.album).length;
-  const alb = (k, label, n, extra = "") => `<div class="alb ${ADM.album === k ? "on" : ""}"><button class="alb-name" data-act="admAlbum" data-k="${esc(k)}">${esc(label)} <i>${n}</i></button>${extra}</div>`;
-  $("#admAlbums", ADM.el).innerHTML = alb("all", "All", all.length) + alb("__none", "No album", none) +
-    Object.keys(albums).sort().map((k) => alb(k, k, albums[k],
-      `<button class="icon-btn sm" data-act="admRenameAlbum" data-k="${esc(k)}" aria-label="Rename album">✎</button><button class="icon-btn sm" data-act="admDelAlbum" data-k="${esc(k)}" aria-label="Remove album">×</button>`)).join("");
-  const list = admFiltered();
-  const allSel = list.length && list.every((m) => ADM.sel.has(m.id));
-  const n = ADM.sel.size;
-  $("#admBulk", ADM.el).innerHTML = `
-    <label class="check-row"><input type="checkbox" data-act="admSelAll" ${allSel ? "checked" : ""}> ${n ? `<b>${n} selected</b>` : `Select all ${list.length} shown`}</label>
-    ${n ? `<div class="adm-bulk-btns"><button class="btn small" data-act="admBulkEdit">✎ Edit</button><button class="btn small" data-act="admBulkFav" data-v="1">♥ Favorite</button><button class="btn small" data-act="admBulkFav" data-v="0">♡ Unfavorite</button><button class="btn small danger" data-act="admBulkDel">🗑 Delete</button><button class="link small" data-act="admClear">Clear</button></div>` : ""}`;
-  $("#admList", ADM.el).innerHTML = list.length ? list.map(admRow).join("") : `<div class="empty"><div class="big">🔎</div><p>${all.length ? "Nothing matches these filters." : "No memories yet."}</p></div>`;
-}
-function closeAdmin() {
-  if (!ADM.el) return;
-  const el = ADM.el; ADM.el = null; ADM.sel.clear(); ADM.view = "memories";
-  el.classList.remove("in"); setTimeout(() => el.remove(), 250);
-  if (!$("#lightbox").classList.contains("open")) document.body.classList.remove("noscroll");
-}
-actions.closeAdmin = closeAdmin;
-let adminUntil = 0;
-const adminPass = () => String(APP.adminPassword || "jay").trim().toLowerCase();
-function askAdminPass(then) {
-  openSheet("Admin", `
-    <p class="muted small">Enter the admin password to manage memories and deleted items.</p>
-    <label class="field"><span>Password</span><input id="admPass" type="password" autocomplete="off" autocapitalize="off" placeholder="Admin password"></label>
-    <p class="error" id="admErr"></p>
-    <button class="btn primary block" id="admGo">Unlock</button>`,
-    (w, close) => {
-      const go = () => {
-        if ($("#admPass", w).value.trim().toLowerCase() === adminPass()) { adminUntil = Date.now() + 10 * 60000; close(); setTimeout(then, 260); }
-        else { $("#admErr", w).textContent = "Wrong password."; haptic([20, 40, 20]); }
-      };
-      $("#admGo", w).onclick = go;
-      $("#admPass", w).addEventListener("keydown", (e) => e.key === "Enter" && go());
-      setTimeout(() => $("#admPass", w).focus(), 300);
-    }, { compact: true });
-}
-actions.openAdmin = () => {
-  if (ADM.el) return;
-  if (Date.now() < adminUntil) openAdminReal(); else askAdminPass(openAdminReal);
-};
-function openAdminReal() {
-  if (ADM.el) return;
-  ADM.sel.clear();
-  const el = document.createElement("div");
-  el.className = "admin";
-  el.innerHTML = `
-    <div class="adm-head"><button class="icon-btn" data-act="closeAdmin" aria-label="Close">←</button><h2>Manage memories</h2><span class="adm-stats" id="admStats"></span></div>
-    <div class="adm-tabs"><div class="seg"><button id="admTabM" class="on" data-act="admView" data-k="memories">Memories</button><button id="admTabD" data-act="admView" data-k="deleted">Deleted</button></div></div>
-    <div class="adm-body">
-      <aside class="adm-side"><div class="card"><div class="card-title">Albums</div><div class="adm-albums" id="admAlbums"></div></div></aside>
-      <section class="adm-main">
-        <div class="adm-tools">
-          <input id="admQ" type="search" placeholder="Search captions or albums…" value="${esc(ADM.q)}">
-          <select id="admType"><option value="all">Photos &amp; videos</option><option value="image">Photos</option><option value="video">Videos</option></select>
-          <select id="admSort"><option value="new">Newest first</option><option value="old">Oldest first</option></select>
-          <label class="check-row"><input id="admFav" type="checkbox"> ♥ only</label>
-        </div>
-        <div class="adm-bulk" id="admBulk"></div>
-        <div id="admList"></div>
-        <div id="admDeleted" class="adm-deleted"></div>
-      </section>
-    </div>`;
-  document.body.append(el); ADM.el = el;
-  document.body.classList.add("noscroll");
-  requestAnimationFrame(() => el.classList.add("in"));
-  $("#admQ", el).addEventListener("input", (e) => { ADM.q = e.target.value; renderAdmin(); });
-  $("#admType", el).value = ADM.type; $("#admType", el).addEventListener("change", (e) => { ADM.type = e.target.value; renderAdmin(); });
-  $("#admSort", el).value = ADM.sort; $("#admSort", el).addEventListener("change", (e) => { ADM.sort = e.target.value; renderAdmin(); });
-  $("#admFav", el).checked = ADM.fav; $("#admFav", el).addEventListener("change", (e) => { ADM.fav = e.target.checked; renderAdmin(); });
-  renderAdmin();
-}
-actions.admView = (t) => { ADM.view = t.dataset.k; renderAdmin(); };
-actions.admAlbum = (t) => { ADM.album = t.dataset.k; renderAdmin(); };
-actions.admSel = (t) => { t.checked ? ADM.sel.add(t.dataset.id) : ADM.sel.delete(t.dataset.id); renderAdmin(); };
-actions.admSelAll = (t) => {
-  const list = admFiltered();
-  if (t.checked) list.forEach((m) => ADM.sel.add(m.id)); else list.forEach((m) => ADM.sel.delete(m.id));
-  renderAdmin();
-};
-actions.admClear = () => { ADM.sel.clear(); renderAdmin(); };
-actions.admOpen = (t) => {
-  const list = admFiltered(), i = list.findIndex((m) => m.id === t.dataset.id);
-  if (i >= 0) openLightbox(list, i);
-};
-actions.admEdit = (t) => { const m = S.memories.find((x) => x.id === t.dataset.id); if (m) editMemorySheet(m, renderAdmin); };
-actions.admFav = (t) => {
-  const m = S.memories.find((x) => x.id === t.dataset.id); if (!m) return;
-  run(() => updateDoc(doc(db, "memories", m.id), { fav: !m.fav }));
-};
-actions.admDel = (t) => deleteMemories([t.dataset.id]);
-actions.admBulkDel = () => deleteMemories([...ADM.sel]);
-actions.admBulkFav = (t) => { const ids = [...ADM.sel]; run(() => batchUpdate(ids, { fav: t.dataset.v === "1" }), `Updated ${ids.length}`); };
-
-actions.admBulkEdit = () => {
-  const ids = [...ADM.sel]; if (!ids.length) return;
-  const albums = [...new Set(S.memories.map((m) => m.album).filter(Boolean))];
-  openSheet(`Edit ${ids.length} selected`, `
-    <p class="muted small">Leave a field empty to keep it as it is.</p>
-    <label class="field"><span>Caption</span><textarea id="beCap" rows="2" maxlength="300"></textarea></label>
-    <div class="row gap">
-      <label class="field grow"><span>Date</span><input id="beDate" type="date"></label>
-      <label class="field grow"><span>Album</span><input id="beAlbum" list="beAlbums" maxlength="40"><datalist id="beAlbums">${albums.map((a) => `<option value="${esc(a)}">`).join("")}</datalist></label>
-    </div>
-    <label class="check-row"><input id="beNoAlbum" type="checkbox"> Remove from album</label>
-    <button class="btn primary block" id="beGo">Apply to ${ids.length}</button>`,
-    (w, close) => {
-      $("#beGo", w).onclick = async () => {
-        const patch = {}, cap = $("#beCap", w).value.trim(), date = $("#beDate", w).value, album = $("#beAlbum", w).value.trim();
-        if (cap) patch.caption = cap;
-        if (date) patch.date = date;
-        if ($("#beNoAlbum", w).checked) patch.album = ""; else if (album) patch.album = album;
-        if (!Object.keys(patch).length) return toast("Nothing to change");
-        close();
-        await run(() => batchUpdate(ids, patch), `Updated ${ids.length}`);
-      };
-    });
-};
-
-function deleteMemories(ids) {
-  if (!ids.length) return;
-  openSheet(`Move ${ids.length} ${ids.length > 1 ? "memories" : "memory"} to Deleted?`,
-    `<p class="muted center">They disappear from the app for both of you. You can restore them, or erase them forever, from the <b>Deleted</b> tab.</p>
-     <div class="row gap"><button class="btn ghost grow" id="no">Keep</button><button class="btn danger grow" id="yes">Delete</button></div>`,
-    (w, close) => {
-      $("#no", w).onclick = close;
-      $("#yes", w).onclick = async () => {
-        close();
-        await run(async () => {
-          await batchUpdate(ids, { deleted: true, deletedAt: serverTimestamp(), deletedBy: S.me.uid });
-          ids.forEach((id) => ADM.sel.delete(id));
-        }, `Moved ${ids.length} to Deleted`);
-      };
-    }, { compact: true });
-}
-
-function admDeletedItems() {
-  const mem = S.memoriesDeleted.map((m) => ({ kind: "mem", id: m.id, at: ts(m.deletedAt) || ts(m.createdAt) || new Date(0), m }));
-  const msg = S.msgs.filter((x) => x.deleted).map((x) => ({ kind: "msg", id: x.id, at: ts(x.deletedAt) || x.createdAt, m: x }));
-  return [...mem, ...msg].sort((x, y) => y.at - x.at);
-}
-function admDeletedHTML(items) {
-  if (!items.length) return `<div class="empty"><div class="big">🗑️</div><p>Nothing deleted. Deleted memories and chat messages show up here, and you can restore them or erase them forever.</p></div>`;
-  const row = (it) => {
-    const m = it.m, who = m.deletedBy ? nm(m.deletedBy) : "";
-    const when = `Deleted ${ago(it.at)}${who ? " by " + esc(who) : ""}`;
-    const body = it.kind === "mem"
-      ? `<div class="adm-thumb" data-act="admOpenDeleted" data-id="${m.id}">${mediaThumb(m)}</div>
-         <div class="adm-info grow"><b>${esc(m.caption || (m.type === "video" ? "Video" : "Photo"))}</b><small>Memory${m.date ? " · " + fmtDate(parseYmd(m.date)) : ""}${m.album ? " · " + esc(m.album) : ""}</small><small>${when}</small></div>`
-      : `<div class="adm-thumb msgicon">${m.imageUrl ? `<img src="${esc(m.imageUrl)}" alt="">` : "💬"}</div>
-         <div class="adm-info grow"><b>${esc(m.text || "📷 Photo")}</b><small>Message from ${esc(nm(m.from))} · ${fmtDate(m.createdAt)} ${fmtTime(m.createdAt)}</small><small>${when}</small></div>`;
-    return `<div class="adm-row">${body}<div class="adm-acts"><button class="btn small" data-act="admRestore" data-kind="${it.kind}" data-id="${it.id}">↩ Restore</button><button class="btn small danger" data-act="admPurge" data-kind="${it.kind}" data-id="${it.id}">Delete forever</button></div></div>`;
-  };
-  return `<div class="adm-del-head"><p class="muted small">Hidden from the app. Restore them, or erase them forever.</p><button class="btn small danger" data-act="admEmpty">Delete everything forever</button></div>${items.map(row).join("")}`;
-}
-actions.admOpenDeleted = (t) => {
-  const i = S.memoriesDeleted.findIndex((m) => m.id === t.dataset.id);
-  if (i >= 0) openLightbox(S.memoriesDeleted, i);
-};
-actions.admRestore = (t) => {
-  const col = t.dataset.kind === "mem" ? "memories" : "chat";
-  run(() => updateDoc(doc(db, col, t.dataset.id), { deleted: false, deletedAt: deleteField(), deletedBy: deleteField() }), "Restored");
-};
-function purgeItems(items) {
-  if (!items.length) return;
-  openSheet(items.length > 1 ? `Delete ${items.length} items forever?` : "Delete forever?",
-    `<p class="muted center">This can't be undone. Photos and videos hosted on Cloudinary or imgbb stay in that account; delete them there too if you want them gone.</p>
-     <div class="row gap"><button class="btn ghost grow" id="no">Cancel</button><button class="btn danger grow" id="yes">Delete forever</button></div>`,
-    (w, close) => {
-      $("#no", w).onclick = close;
-      $("#yes", w).onclick = async () => {
-        close();
-        const mems = S.memoriesDeleted.filter((m) => items.some((it) => it.kind === "mem" && it.id === m.id));
-        await run(async () => {
-          for (let i = 0; i < items.length; i += 400) {
-            const b = writeBatch(db);
-            items.slice(i, i + 400).forEach((it) => b.delete(doc(db, it.kind === "mem" ? "memories" : "chat", it.id)));
-            await b.commit();
-          }
-          mems.forEach((m) => { if (m.provider === "firebase" && m.path && storage) deleteObject(sref(storage, m.path)).catch(() => {}); });
-        }, "Deleted forever");
-      };
-    }, { compact: true });
-}
-actions.admPurge = (t) => purgeItems([{ kind: t.dataset.kind, id: t.dataset.id }]);
-actions.admEmpty = () => purgeItems(admDeletedItems().map((it) => ({ kind: it.kind, id: it.id })));
-
-actions.admRenameAlbum = (t) => {
-  const old = t.dataset.k;
-  openSheet("Rename album", `
-    <label class="field"><span>Album name</span><input id="alN" maxlength="40" value="${esc(old)}"></label>
-    <p class="muted small">If that name already exists, the two albums merge.</p>
-    <button class="btn primary block" id="alGo">Save</button>`,
-    (w, close) => {
-      $("#alGo", w).onclick = async () => {
-        const nn = $("#alN", w).value.trim();
-        if (!nn || nn === old) return close();
-        const ids = S.memories.filter((m) => m.album === old).map((m) => m.id);
-        close();
-        await run(() => batchUpdate(ids, { album: nn }), `Renamed (${ids.length} updated)`);
-        if (ADM.album === old) ADM.album = nn;
-      };
-    });
-};
-actions.admDelAlbum = (t) => {
-  const old = t.dataset.k;
-  openSheet(`Remove album “${old}”?`, `<p class="muted center">The photos and videos stay. They just won't be in this album any more.</p>
-    <div class="row gap"><button class="btn ghost grow" id="no">Keep</button><button class="btn danger grow" id="yes">Remove album</button></div>`,
-    (w, close) => {
-      $("#no", w).onclick = close;
-      $("#yes", w).onclick = async () => {
-        const ids = S.memories.filter((m) => m.album === old).map((m) => m.id);
-        close();
-        await run(() => batchUpdate(ids, { album: "" }), "Album removed");
-      };
-    }, { compact: true });
-};
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && ADM.el && !$("#sheet-root").children.length && !$("#lightbox").classList.contains("open")) closeAdmin();
-});
-
-/* =====================================================================
-   PUSH NOTIFICATIONS (Firebase Cloud Messaging)
-   ===================================================================== */
-async function registerFcm() {
-  if (!APP.vapidKey || !app) return;
-  try {
-    const { getMessaging, getToken, isSupported } = await import("https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging.js");
-    if (!(await isSupported())) return;
-    const reg = await navigator.serviceWorker.ready;
-    const token = await getToken(getMessaging(app), { vapidKey: APP.vapidKey, serviceWorkerRegistration: reg });
-    if (token) await upUser({ fcmTokens: arrayUnion(token) });
-  } catch (e) { console.warn("FCM setup", e); }
-}
-async function enablePush() {
-  if (!("Notification" in window)) return toast("Notifications aren't supported on this device");
-  const perm = await Notification.requestPermission();
-  if (perm !== "granted") return toast("Notifications are blocked in your browser settings");
-  toast("Notifications on 🔔");
-  registerFcm();
-}
-function setupPushIfGranted() {
-  if ("Notification" in window && Notification.permission === "granted") registerFcm();
-}
-
-
-/* =====================================================================
-   PASSCODE LOCK  (per device, stored hashed on this device only)
-   ===================================================================== */
-const LOCK_KEY = "us_lock", LOCK_DELAY_KEY = "us_lock_delay";
-const lockInfo = () => { try { return JSON.parse(localStorage.getItem(LOCK_KEY) || "null"); } catch (_) { return null; } };
-async function pinHash(pin, salt) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ":" + pin));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-async function setPin(pin) {
-  const salt = [...crypto.getRandomValues(new Uint32Array(4))].join("-");
-  localStorage.setItem(LOCK_KEY, JSON.stringify({ salt, hash: await pinHash(pin, salt), len: pin.length }));
-}
-async function checkPin(pin) {
-  const l = lockInfo();
-  return !!l && (await pinHash(pin, l.salt)) === l.hash;
-}
-let lockOpen = false;
-function showLock() {
-  const info = lockInfo();
-  if (!info || lockOpen) return;
-  lockOpen = true;
-  const el = document.createElement("div");
-  el.id = "lock";
-  el.innerHTML = `<div class="lock-card"><div class="lock-heart">♥</div><h2>Enter passcode</h2>
-    <div class="lock-dots" id="lkDots">${"<i></i>".repeat(info.len)}</div><p class="lock-msg" id="lkMsg"></p>
-    <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join("")}<span></span><button data-k="0">0</button><button data-k="del" aria-label="Delete">⌫</button></div>
-    <button class="link" id="lkForgot">Forgot passcode?</button></div>`;
-  document.body.append(el);
-  let val = "", busy = false, fails = 0, until = 0;
-  const dots = () => $$("#lkDots i", el).forEach((d, i) => d.classList.toggle("on", i < val.length));
-  const say = (m) => { $("#lkMsg", el).textContent = m || ""; };
-  const finish = () => {
-    document.removeEventListener("keydown", onKey);
-    lockOpen = false; el.classList.add("out"); setTimeout(() => el.remove(), 260);
-  };
-  const press = async (k) => {
-    if (busy) return;
-    if (Date.now() < until) return say(`Too many tries. Wait ${Math.ceil((until - Date.now()) / 1000)}s.`);
-    say("");
-    if (k === "del") val = val.slice(0, -1); else if (val.length < info.len) val += k;
-    dots();
-    if (val.length !== info.len) return;
-    busy = true;
-    const ok = await checkPin(val);
-    if (ok) finish();
-    else {
-      fails++; val = ""; haptic([30, 50, 30]);
-      const d = $("#lkDots", el); d.classList.remove("shake"); void d.offsetWidth; d.classList.add("shake");
-      setTimeout(dots, 250);
-      if (fails >= 5) { until = Date.now() + 30000; fails = 0; say("Too many tries. Wait 30 seconds."); } else say("Wrong passcode");
-    }
-    busy = false;
-  };
-  const onKey = (e) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === "Backspace") press("del"); };
-  document.addEventListener("keydown", onKey);
-  el.addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (b) { haptic(6); press(b.dataset.k); } });
-  $("#lkForgot", el).onclick = async () => {
-    if (!confirm("Forgot your passcode?\n\nThis removes the passcode from this device and signs you out. You can log in again with your email and password.")) return;
-    try { localStorage.removeItem(LOCK_KEY); } catch (_) {}
-    finish();
-    if (auth) { try { await signOut(auth); } catch (_) {} }
-  };
-}
-function lockSheet() {
-  const cur = lockInfo();
-  const field = (id, label) => `<label class="field"><span>${label}</span><input id="${id}" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="6"></label>`;
-  openSheet(cur ? "Change passcode" : "Set a passcode", `
-    ${cur ? field("lkCur", "Current passcode") : ""}
-    ${field("lkNew", "New passcode (4 to 6 digits)")}
-    ${field("lkNew2", "Repeat new passcode")}
-    <p class="error" id="lkErr"></p>
-    <button class="btn primary block" id="lkSave">Save passcode</button>
-    ${cur ? '<button class="btn ghost block" id="lkOff">Turn passcode off</button>' : ""}
-    <p class="muted small">This lock is only for this phone or computer. Your girlfriend can set her own. It keeps other people out if they pick up your device.</p>`,
-    (w, close) => {
-      const err = (m) => { $("#lkErr", w).textContent = m; haptic([20, 40, 20]); };
-      const curOk = async () => !cur || (await checkPin($("#lkCur", w).value.trim()));
-      $("#lkSave", w).onclick = async () => {
-        if (!(await curOk())) return err("Current passcode is wrong.");
-        const p = $("#lkNew", w).value.trim();
-        if (!/^\d{4,6}$/.test(p)) return err("Use 4 to 6 digits.");
-        if (p !== $("#lkNew2", w).value.trim()) return err("The two passcodes don't match.");
-        await setPin(p); close(); toast("Passcode saved 🔒");
-      };
-      const off = $("#lkOff", w);
-      if (off) off.onclick = async () => {
-        if (!(await curOk())) return err("Enter your current passcode to turn it off.");
-        try { localStorage.removeItem(LOCK_KEY); } catch (_) {}
-        close(); toast("Passcode turned off");
-      };
-    });
-}
-let hiddenAt = 0;
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { hiddenAt = Date.now(); return; }
-  if (!lockInfo() || !hiddenAt) return;
-  const delay = Number(localStorage.getItem(LOCK_DELAY_KEY) || 60);
-  if (Date.now() - hiddenAt >= delay * 1000) showLock();
-});
-
-
-/* =====================================================================
-   BACK BUTTON  (phone back / browser back works inside the app)
-   ===================================================================== */
-function handleBack() {
-  if (lockOpen) return true;                                   // can't back out of the lock screen
-  const sheets = $$(".sheet-wrap.open");
-  if (sheets.length) { const s = sheets[sheets.length - 1]; if (!s.dataset.locked && s._close) s._close(); return true; }
-  if ($("#lightbox").classList.contains("open")) { closeLightbox(); return true; }
-  if (ADM.el) { if (ADM.view === "deleted") { ADM.view = "memories"; renderAdmin(); } else closeAdmin(); return true; }
-  const stages = $$(".stage");
-  if (stages.length) { stages[stages.length - 1].remove(); return true; }
-  if (S.me && !$("#app").hidden) {
-    const prev = tabStack.pop();
-    if (prev) { setTab(prev, true); return true; }
-    if (S.tab !== "home") { setTab("home", true); return true; }
-  }
-  return false;
-}
-let lastBack = 0, exitingApp = false;
-function armBack() {
-  // Chrome ignores history entries made before a real tap finishes (touchstart/pointerdown don't count),
-  // so arm on pointerup/click/keydown, and re-check on every tap.
-  const st = history.state;
-  if (!st || !st.us) { history.replaceState({ us: "guard" }, ""); history.pushState({ us: "app" }, ""); }
-  else if (st.us === "guard") history.pushState({ us: "app" }, "");
-}
-["pointerup", "click", "touchend", "keydown"].forEach((ev) => window.addEventListener(ev, armBack, { capture: true, passive: true }));
-window.addEventListener("popstate", (e) => {
-  if (exitingApp) return;
-  if (!e.state || e.state.us !== "guard") return;
-  if (handleBack()) { history.pushState({ us: "app" }, ""); return; }
-  if (Date.now() - lastBack < 2500) { exitingApp = true; history.back(); return; }
-  lastBack = Date.now();
-  toast("Press back again to exit");
-  history.pushState({ us: "app" }, "");
-});
-
-/* =====================================================================
-   BOOT
-   ===================================================================== */
-if (lockInfo()) showLock();
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js").catch((e) => console.warn("SW", e)));
-}
-if (!configured) {
-  $("#configNotice").hidden = false;
-  show("login");
-} else {
-  onAuthStateChanged(auth, onUser);
-}
+doc
