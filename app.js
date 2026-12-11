@@ -3,7 +3,6 @@
    Sections: setup · helpers · auth · home · settings · chat
    (dates · letters · games · memories · push · boot are further down)
    ===================================================================== */
-import { TOD } from "./tod.js";
 import { firebaseConfig, APP } from "./config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import {
@@ -1437,6 +1436,115 @@ actions.wyrNext = () => {
   });
 };
 
+// Truth or Dare cards for two adults. A leading "@" means "only when you're together" (hidden in Far apart mode).
+const TOD = {
+  sweet: {
+    t: [
+      "What was your very first thought when you met me?",
+      "What's a small thing I do that makes your whole day better?",
+      "When did you first realise you liked me?",
+      "What's your favourite memory of us so far?",
+      "What song reminds you of me, and why?",
+      "What's something you've never told me you love about me?",
+      "What's one thing you want us to do together this year?",
+      "When do you miss me the most?",
+      "What did you think of me before we got together?",
+      "What's the most romantic thing you've ever dreamed of doing for me?",
+      "What nickname for me do you secretly like best?",
+      "What's one thing about us you never want to change?",
+    ],
+    d: [
+      "Send me a voice note saying three things you love about me.",
+      "Write me a two-line love poem right now.",
+      "Send me your cutest selfie, right now, no retakes.",
+      "Sing me the chorus of a love song (voice note counts).",
+      "Describe our dream date in exactly one minute.",
+      "Do your best impression of me.",
+      "Send me a message in the most dramatic romantic style you can.",
+      "Tell me a compliment you've been holding back.",
+      "@Give me the longest hug you can, 20 seconds minimum.",
+      "@Look into my eyes for 30 seconds without laughing.",
+      "@Feed me something with your hands and make it cute.",
+    ],
+  },
+  spicy: {
+    t: [
+      "What's the first thing you noticed about my body?",
+      "What outfit of mine drives you crazy?",
+      "Where is your favourite place to be kissed?",
+      "What's the most attractive thing I do without realising it?",
+      "Have you ever had a dream about me you'd blush to tell me?",
+      "What's the flirtiest message you've ever wanted to send me but didn't?",
+      "What's something I do that instantly makes you want to kiss me?",
+      "What do you think about when you're missing me late at night?",
+      "On a scale of 1 to 10, how good a kisser am I? Be honest and say why.",
+      "What's your favourite way for me to touch you?",
+      "What's the most daring place you'd like to kiss me?",
+      "What would your perfect cuddle night with me look like, in detail?",
+      "What's one thing you wish I'd do more of when we're alone?",
+      "When did you last blush because of me?",
+      "What's the sexiest thing I've ever said to you?",
+      "What part of me can't you resist?",
+      "Which of my looks do you find hardest to stay calm around?",
+    ],
+    d: [
+      "Send me a voice note in your sexiest whisper saying why you can't wait to see me.",
+      "Send me a selfie that makes me miss you badly.",
+      "Text me exactly what you'd do if I were next to you right now (keep it teasing).",
+      "Describe my smile in a way that would make me blush.",
+      "Give me a slow, teasing compliment about my body, three sentences.",
+      "Send me a photo of what you're wearing and tell me what you'd rather I was wearing.",
+      "Say my name in the most seductive voice you can (voice note).",
+      "Tell me a pickup line that is so bad it works.",
+      "Send me a kiss emoji for every reason you want me right now.",
+      "Describe our next kiss in slow motion.",
+      "Write me a one-sentence love letter, flirty edition.",
+      "@Kiss me somewhere you've never kissed me before.",
+      "@Give me a slow neck kiss for 10 seconds.",
+      "@Whisper something in my ear that makes me smile.",
+      "@Slow dance with me with no music, as close as you can get.",
+      "@Give me a back massage for two minutes.",
+      "@Take my hand and kiss every finger.",
+    ],
+  },
+  wild: {
+    t: [
+      "What's a fantasy you've thought about with me but never shared?",
+      "What's the most turned on you've ever been by something I did?",
+      "What's something you'd love me to try on you?",
+      "Where is the most exciting place you'd want us to be alone together?",
+      "What do you picture when you think of a perfect night alone with me?",
+      "What's the naughtiest thought you've had about me this week?",
+      "What's something you've been too shy to ask for?",
+      "Which of my moves do you replay in your head?",
+      "What's one thing you want me to take the lead on?",
+      "If we had the whole night with no phones and no rules, what would you start with?",
+      "What's the boldest thing you'd do if you knew I'd love it?",
+      "What would you want me to wear (or not wear) for you?",
+      "What's the best thing I've ever done to you, and why was it so good?",
+      "What's your biggest turn-on about me that isn't physical?",
+      "What do you want more of when we're together?",
+    ],
+    d: [
+      "Send me a voice note describing the best night we could have, as seductive as you can. Keep it classy.",
+      "Tell me three things you'd do to me if I were there, in the most teasing way, and then stop.",
+      "Send me a message that will make me think about you all day.",
+      "Write me a short steamy story about us in three sentences. Cliffhanger required.",
+      "Whisper the thing you want most from me right now (voice note).",
+      "Describe how you'd undress me with your words, slowly, then leave me wanting more.",
+      "Send me the hottest compliment you can think of, then dare me to top it.",
+      "Tell me something you want to try with me, then wait for my reply.",
+      "@Kiss me like you mean it, with no talking, for a full minute.",
+      "@Blindfold me (or make me close my eyes) and surprise me with a kiss somewhere.",
+      "@Trace a path with your fingers from my hand to my shoulder, slowly.",
+      "@Give me a kiss for every year we've been together, starting somewhere unexpected.",
+      "@Pick a spot on me, and make me melt there for 30 seconds.",
+      "@Whisper three things you want to do to me tonight.",
+      "@Choose my outfit for the next date, and tell me why it drives you wild.",
+    ],
+  },
+};
+
 /* --- Truth or Dare --- */
 const TOD_LEVELS = [["sweet", "💜 Sweet"], ["spicy", "🔥 Spicy"], ["wild", "🌶️ Wild"]];
 function todView(g) {
@@ -1652,108 +1760,4 @@ function openUploadSheet(files) {
       <label class="field grow"><span>Album</span><input id="upAlbum" list="albumList" maxlength="40" placeholder="e.g. Mombasa trip"><datalist id="albumList">${albums.map((a) => `<option value="${esc(a)}">`).join("")}</datalist></label>
     </div>
     <div class="progress" id="upProg" hidden><div></div></div>
-    <button class="btn primary block" id="upGo">Upload</button>`,
-    (w, close) => {
-      $("#upGo", w).onclick = async () => {
-        const cap = $("#upCap", w).value.trim(), dateOv = $("#upDate", w).value, album = $("#upAlbum", w).value.trim();
-        const btn = $("#upGo", w), prog = $("#upProg", w), bar = $("div", prog);
-        btn.disabled = true; prog.hidden = false;
-        let ok = 0;
-        for (let i = 0; i < files.length; i++) {
-          let f = files[i];
-          const isVideo = f.type.startsWith("video");
-          if (isVideo && f.size > APP.maxVideoMB * 1048576) { toast(`${f.name} is over ${APP.maxVideoMB} MB — skipped`, 4000); continue; }
-          btn.textContent = `Uploading ${i + 1} of ${files.length}…`;
-          try {
-            if (!isVideo) f = await compressImage(f, APP.imageMaxPx, 0.85);
-            const up = await uploadFile(f, "memories", (p) => { bar.style.width = ((i + p) / files.length) * 100 + "%"; });
-            await addDoc(collection(db, "memories"), {
-              url: up.url, path: up.path, provider: up.provider, type: isVideo ? "video" : "image", caption: cap,
-              date: dateOv || ymd(new Date(files[i].lastModified || Date.now())), album, fav: false, by: S.me.uid, createdAt: serverTimestamp(),
-            });
-            ok++;
-          } catch (e) { console.error(e); toast(`Couldn't upload ${files[i].name}: ${e.code || e.message || "error"}`, 5000); }
-        }
-        urls.forEach((u) => URL.revokeObjectURL(u));
-        if (ok) { toast(`${ok} saved 💜`); burstHearts(8); }
-        close();
-      };
-    }, { onClose: () => urls.forEach((u) => URL.revokeObjectURL(u)) });
-}
-
-/* --- Lightbox --- */
-let LB = { list: [], i: 0 };
-actions.openMemory = (t) => {
-  const list = S.tab === "memories" ? filteredMemories() : S.memories;
-  const i = list.findIndex((m) => m.id === t.dataset.id);
-  if (i >= 0) openLightbox(list, i);
-};
-function openLightbox(list, i) {
-  LB = { list, i };
-  renderLB();
-  $("#lightbox").classList.add("open");
-  document.body.classList.add("noscroll");
-}
-function closeLightbox() {
-  $("#lightbox").classList.remove("open");
-  document.body.classList.remove("noscroll");
-  setTimeout(() => { if (!$("#lightbox").classList.contains("open")) $("#lightbox").innerHTML = ""; }, 250);
-}
-function renderLB() {
-  const m = LB.list[LB.i]; if (!m) return closeLightbox();
-  const isMem = !!m.id;
-  const by = isMem && m.by ? nm(m.by) : "";
-  $("#lightbox").innerHTML = `
-    <div class="lb-top"><span class="lb-count">${LB.list.length > 1 ? `${LB.i + 1} / ${LB.list.length}` : ""}</span><div class="lb-tr">${m.type !== "video" ? '<button class="lb-btn" data-act="lbZoom" aria-label="Zoom in or out" title="Zoom">⤢</button>' : ""}<button class="lb-btn" data-act="lbClose" aria-label="Close">×</button></div></div>
-    <div class="lb-stage">
-      ${m.type === "video" ? `<video src="${esc(m.url)}" controls playsinline autoplay></video>` : `<img src="${esc(m.url)}" alt="${esc(m.caption || "")}">`}
-      ${LB.list.length > 1 ? `<button class="lb-nav prev" data-act="lbPrev" aria-label="Previous">‹</button><button class="lb-nav next" data-act="lbNext" aria-label="Next">›</button>` : ""}
-    </div>
-    ${isMem ? `<div class="lb-bottom">
-      <div class="lb-cap"><b>${esc(m.caption || "")}</b><small>${m.date ? fmtLong(parseYmd(m.date)) : ""}${m.album ? " · " + esc(m.album) : ""}${by ? " · added by " + esc(by) : ""}</small></div>
-      <div class="lb-actions">
-        <button class="lb-btn ${m.fav ? "on" : ""}" data-act="lbFav" aria-label="Favorite">${m.fav ? "♥" : "♡"}</button>
-        <button class="lb-btn" data-act="lbEdit" aria-label="Edit">✎</button>
-        <a class="lb-btn" href="${esc(m.url)}" target="_blank" rel="noopener" aria-label="Open original">⤓</a>
-      </div></div>` : ""}`;
-  $("#lightbox").classList.toggle("nopanel", !isMem);
-  const st = $(".lb-stage");
-  if (LB.zoom) st.classList.add("zoomed");
-  const im = $("img", st);
-  if (im) im.addEventListener("click", () => actions.lbZoom());
-  let x0 = null;
-  st.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
-  st.addEventListener("touchend", (e) => {
-    if (x0 === null) return;
-    const dx = e.changedTouches[0].clientX - x0; x0 = null;
-    if (Math.abs(dx) > 60) (dx < 0 ? actions.lbNext : actions.lbPrev)();
-  });
-}
-actions.lbClose = closeLightbox;
-actions.lbNext = () => { if (LB.list.length > 1) { LB.i = (LB.i + 1) % LB.list.length; LB.zoom = false; renderLB(); } };
-actions.lbPrev = () => { if (LB.list.length > 1) { LB.i = (LB.i - 1 + LB.list.length) % LB.list.length; LB.zoom = false; renderLB(); } };
-actions.lbZoom = () => { LB.zoom = !LB.zoom; const st = $(".lb-stage"); if (st) st.classList.toggle("zoomed", LB.zoom); };
-actions.lbFav = async () => {
-  const m = LB.list[LB.i];
-  await updateDoc(doc(db, "memories", m.id), { fav: !m.fav });
-  m.fav = !m.fav; renderLB(); if (m.fav) { burstHearts(6); haptic(12); }
-};
-actions.lbEdit = () => editMemorySheet(LB.list[LB.i], renderLB);
-function editMemorySheet(m, after) {
-  const albums = [...new Set(S.memories.map((x) => x.album).filter(Boolean))];
-  openSheet("Edit memory", `
-    <label class="field"><span>Caption</span><textarea id="eCap" rows="3" maxlength="300">${esc(m.caption || "")}</textarea></label>
-    <div class="row gap">
-      <label class="field grow"><span>Date</span><input id="eDate" type="date" value="${esc(m.date || "")}"></label>
-      <label class="field grow"><span>Album</span><input id="eAlbum" list="albumList2" maxlength="40" value="${esc(m.album || "")}"><datalist id="albumList2">${albums.map((a) => `<option value="${esc(a)}">`).join("")}</datalist></label>
-    </div>
-    <button class="btn primary block" id="eSave">Save</button>`,
-    (w, close) => {
-      $("#eSave", w).onclick = async () => {
-        const patch = { caption: $("#eCap", w).value.trim(), date: $("#eDate", w).value || m.date, album: $("#eAlbum", w).value.trim() };
-        await updateDoc(doc(db, "memories", m.id), patch);
-        Object.assign(m, patch); after && after(); close();
-      };
-    });
-}
-doc
+    <button class="btn primary block" id="upGo">Upload<
