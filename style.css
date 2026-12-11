@@ -92,9 +92,10 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- splash & login ---------- */
-#splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--bg); transition: opacity 0.5s, visibility 0.5s; }
+#splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: end center; padding-bottom: 12vh; background: #2a1d5c url("icons/login-bg.jpg") center bottom / cover no-repeat; transition: opacity 0.5s, visibility 0.5s; }
+@media (min-width: 700px) { #splash { background: #1c1238 url("icons/login-bg.jpg") center / auto 100% no-repeat; } }
 #splash.hide { opacity: 0; visibility: hidden; }
-.splash-heart { font-size: 64px; color: var(--brand); animation: beat 1.2s ease-in-out infinite; }
+.splash-heart { font-size: 56px; color: #fff; text-shadow: 0 4px 18px rgba(0,0,0,.45); animation: beat 1.2s ease-in-out infinite; }
 @keyframes beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.18); } 30% { transform: scale(1); } 45% { transform: scale(1.12); } }
 
 #login { min-height: 100dvh; display: grid; place-items: start center; padding: max(18px, env(safe-area-inset-top)) 18px 18px;
@@ -679,3 +680,16 @@ input[type="search"] { width: 100%; }
   #lightbox .lb-cap b { font-size: 1.15rem; line-height: 1.35; }
   #lightbox .lb-actions { flex-wrap: wrap; }
 }
+
+/* Truth or Dare */
+.tod-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 4px 0 12px; }
+.tod-chip { padding: 8px 14px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-sm); font-weight: 700; font-size: 0.85rem; border: 2px solid transparent; }
+.tod-chip.on { border-color: var(--brand); background: var(--brand-100); color: var(--brand-600); }
+.tod-card { background: var(--surface); border-radius: var(--r-lg); padding: 22px 18px; box-shadow: var(--shadow); display: grid; gap: 14px; text-align: center; margin-bottom: 12px; }
+.tod-card.dare { background: linear-gradient(160deg, var(--surface), var(--rose-soft)); }
+.tod-q { font-weight: 800; font-size: 1.15rem; }
+.tod-kind { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.12em; color: var(--brand-600); }
+.tod-text { font-size: 1.3rem; font-weight: 800; line-height: 1.35; }
+.tod-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tod-btns .btn { padding: 16px; font-size: 1.05rem; }
+.tod-btns .btn.dare { background: linear-gradient(135deg, #e0559b, #9585ec); }
