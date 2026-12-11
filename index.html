@@ -110,6 +110,15 @@
   <div id="toast-root" aria-live="polite"></div>
 
   <noscript><p style="padding:2rem;text-align:center">This app needs JavaScript.</p></noscript>
+  <script>
+    // Safety net: if the app can't start (a file missing on GitHub, say), don't hang on the splash forever.
+    setTimeout(function () {
+      var s = document.getElementById("splash");
+      if (s && !s.classList.contains("hide")) {
+        s.innerHTML = '<div style="color:#fff;text-align:center;padding:24px;font:600 16px system-ui"><div style="font-size:48px">♥</div><p>Something didn\'t load.<br>Check that every file is uploaded to GitHub, then reload.</p><button onclick="(async function(){try{var k=await caches.keys();await Promise.all(k.map(function(x){return caches.delete(x)}));var r=await navigator.serviceWorker.getRegistrations();await Promise.all(r.map(function(x){return x.unregister()}))}catch(e){}location.reload()})()" style="padding:12px 22px;border-radius:14px;border:0;font-weight:700">Clear cache and reload</button></div>';
+      }
+    }, 9000);
+  </script>
   <script type="module" src="app.js"></script>
 </body>
 </html>
