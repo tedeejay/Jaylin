@@ -1,5 +1,5 @@
 /* Us — service worker: offline app shell + push notifications */
-const VERSION = "us-2026-12-12b";
+const VERSION = "us-2026-12-13a";
 const SHELL = [
   "./",
   "index.html",
