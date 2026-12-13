@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-accent="blue">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Us</title>
-  <meta name="theme-color" content="#fbf9fd" />
+  <meta name="theme-color" content="#f8fbfe" />
   <meta name="description" content="A private app for two." />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
@@ -22,7 +22,10 @@
         var t = localStorage.getItem("theme");
         if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         document.documentElement.setAttribute("data-theme", t);
-        document.querySelector('meta[name="theme-color"]').setAttribute("content", t === "dark" ? "#15131f" : "#fbf9fd");
+        var ac = localStorage.getItem("accent") || "blue";
+        document.documentElement.setAttribute("data-accent", ac);
+        var bg = { blue: ["#f8fbfe", "#0f1520"], pink: ["#fdf8fa", "#1a1117"] }[ac] || ["#f8fbfe", "#0f1520"];
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", t === "dark" ? bg[1] : bg[0]);
       } catch (e) {}
     })();
   </script>
