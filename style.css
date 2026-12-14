@@ -780,3 +780,7 @@ input[type="search"] { width: 100%; }
 .call.incoming .cc { width: 76px; height: 76px; }
 @media (min-width: 900px) { #callLocal { width: 160px; height: 120px; } }
 .call.incoming #callLocal { display: none !important; }
+
+.call-btns img.ip { display: none; }
+[data-accent="pink"] .call-btns img.ib { display: none; }
+[data-accent="pink"] .call-btns img.ip { display: block; }
