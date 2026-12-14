@@ -1,5 +1,5 @@
 /* Us — service worker: offline app shell + push notifications */
-const VERSION = "us-2026-12-14a";
+const VERSION = "us-2026-12-13b";
 const SHELL = [
   "./",
   "index.html",
@@ -14,8 +14,6 @@ const SHELL = [
   "icons/icon-512.png",
   "icons/call-voice.png",
   "icons/call-video.png",
-  "icons/call-voice-pink.png",
-  "icons/call-video-pink.png",
   "icons/login-bg.jpg",
 ];
 
