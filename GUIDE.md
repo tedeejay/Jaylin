@@ -13,7 +13,7 @@ No coding needed — you only edit **config.js** and the two **rules** files.
 
 | File | What it does |
 |---|---|
-| `index.html`, `style.css`, `app.js` | The app |
+| `index.html`, `style.css`, `app.js`, `app-1.js`, `app-2.js`, `tod.js` | The app. `app.js` is a small loader; the real code is split into `app-1.js` and `app-2.js` (always upload all three together) |
 | `config.js` | **Your settings — the only file you edit** |
 | `manifest.json`, `service-worker.js`, `icons/` | Make it installable like a real app |
 | `firestore.rules`, `storage.rules` | Security: only you two get in |
@@ -123,15 +123,23 @@ Open it, log in with your email and password.
 ## Using it
 
 - **Chat:** tap a message for reactions, reply, copy, delete. 📷 sends a photo. "Seen ✓✓" appears when she's read it.
+- **Voice notes:** in Chat, tap the 🎤 microphone (it shows when the message box is empty). Allow the microphone the first time. Tap the paper-plane to send or the bin to cancel; notes can be up to 3 minutes. They are stored on Cloudinary like your photos. Tap ▶ to play, tap the bar to jump around.
 - **Dates:** live countdowns to both birthdays and your anniversary; add your own (trips, exams…). "Bucket list" and "Date ideas" are shared checklists. 🎲 picks a random date idea.
 - **Letters:** write long letters; choose **Open when…** or **seal until a date**. She taps the envelope to open it.
-- **Games:** Tic‑Tac‑Toe, Connect 4, Memory Match, Would You Rather — live on both phones with a running score.
+- **Games:** Tic‑Tac‑Toe, Connect 4, Memory Match, Would You Rather, Truth or Dare (Sweet, Spicy or Wild cards; "Far apart" hides in-person dares) — live on both phones with a running score.
 - **Memories:** grid or timeline, albums, ♥ favorites, "On this day" throwbacks. The Home screen shows a **Photo of the day**.
 - **Manage memories (admin):** in **Memories**, tap **⚙ Manage** and enter the admin password (`jay` to start; change it with `adminPassword` in `config.js`). Search by caption or album, filter photos / videos / favorites, edit any memory, tick several and **Edit / Favorite / Delete** them together, and rename or remove whole albums.
 - **Deleting (only from the admin panel):** deleting a memory moves it to the **Deleted** tab instead of erasing it. Deleted chat messages show as "🚫 Message deleted" in the chat for both of you, and appear in the same Deleted tab with their original text. From there you can **Restore** an item or **Delete forever** (or "Delete everything forever"). Files on Cloudinary/imgbb aren't removed from your account there; delete them in their dashboard if you want them gone.
 - **App passcode:** ⚙ Settings → **App passcode → Set** (4–6 digits). The app then asks for it on this phone or computer when opened, and after you leave the app for the time you choose (default 1 minute). Each device has its own passcode, so your girlfriend sets hers on her phone. Forgot it? Tap **Forgot passcode?** on the lock screen: it removes the passcode on that device and signs you out, then you log in again with your email and password.
+- **Fingerprint unlock:** after you set a passcode, ⚙ Settings shows **Fingerprint unlock → Turn on**. Your phone asks for your fingerprint (or face) once to set it up. From then on the lock screen asks for it automatically, with the passcode as a backup. It only appears if your browser and phone support it, and it is per device.
+- **App colour:** ⚙ Settings → **App colour** → **Blue** or **Pink**. It changes instantly, in light and dark mode, and is remembered on that device only, so you and your girlfriend can each pick your own.
+- **Icon shortcuts:** after installing, long-press the app icon on your home screen for quick links: **Send a heart**, **Chat**, **Letters**, **Memories**. (Reinstall the app once if they don't show.)
+- **Unread count on the icon:** the app puts the number of unread messages on its icon when your phone supports it (it updates while the app is open or recently used).
+- **Date reminders:** if phone alerts (ntfy) are on, the app sends reminders to your own phone for birthdays, your anniversary and any dates you add: 3 days before, the day before, and on the day at 9:00. It schedules them each time you open the app, up to about 3 days ahead, so open the app at least every few days.
+- **Voice & video calls:** in Chat, tap the call icons at the top right of the chat header. The other phone rings if the app is open; if it's closed she gets a "calling you" alert from ntfy and taps it to open the app and answer (it can't ring like a normal phone call). In a call you can mute, turn the camera off and flip the camera. Calls are free and go directly between the phones. They connect almost every time on Wi-Fi; some mobile networks block direct links. If calls won't connect on mobile data, get a free TURN relay (e.g. metered.ca "Open Relay") and put its details in the `turn` section of `config.js`. The call shows up in the chat afterwards ("Voice call · 3:12", or "Missed call").
 - **Photo viewer:** tap a photo to see it fitted to your screen (on a computer there's a details panel on the right). Tap the photo or the ⤢ button to zoom to full size and back.
 - **On a computer:** open the same link in any browser. On wide screens you get a left sidebar, a two-column home page, a bigger photo grid and a centred chat. Press **Esc** to close panels. (You can also install it from Chrome/Edge's address-bar install icon.)
+- **Back button:** the phone's Back button works inside the app. It closes the open panel, photo or letter first, then goes back through the tabs you visited, then to Home. On Home, press Back twice quickly to leave the app.
 - **Home:** days together, mood check-ins, the **💜 thinking of you** tap, and a countdown to the next time you meet.
 
 ---
@@ -140,6 +148,15 @@ Open it, log in with your email and password.
 
 - **Works with no extra setup (free):** while the app is open, or just recently in the background, you get alerts and the 💜 animation when she messages, taps "thinking of you", etc.
 - **A closed app can't be woken up for free.** Reliable push when the app is fully closed needs a small server function, which needs the **Blaze** plan. If you only use imgbb you are still on the free Spark plan, so this part is optional (and needs upgrading to Blaze). On iPhone, push only works for apps **installed to the Home Screen** (iOS 16.4+).
+
+### Free phone alerts with ntfy (works when the app is closed)
+
+1. Both of you install the free **ntfy** app (Play Store / App Store).
+2. One of you opens **⚙ Settings**, taps **Make one** under *Phone alerts code*, then **Save**. The code is shared with the other phone automatically.
+3. On **each** phone, open Settings and read the topic shown under the code. In the ntfy app tap **+** and subscribe to that topic. Each phone has its own topic, so you never get alerts for your own messages.
+4. Tap **Send test to this phone** in Settings to check your own phone first. Messages, 💜 taps and letters now buzz the other phone, even when the app is closed.
+
+Privacy: alert text (chat messages) passes through the public ntfy.sh server. The code is long and random, but don't treat it as secret-grade. Letters only say "wrote you a letter".
 
 ### Optional: push when the app is closed
 

@@ -748,3 +748,35 @@ input[type="search"] { width: 100%; }
 .accent-pick button[data-v="blue"] i { background: linear-gradient(135deg, #69a8f6, #3a7ddb); }
 .accent-pick button[data-v="pink"] i { background: linear-gradient(135deg, #f58ab4, #e0558f); }
 .accent-pick button.on { border-color: var(--brand); background: var(--brand-100); color: var(--brand-700); }
+
+/* Calls */
+.chat-head .grow { flex: 1; min-width: 0; }
+.call-btns { display: flex; gap: 8px; }
+.call-btns button { width: 42px; height: 42px; padding: 0; border-radius: 50%; transition: transform 0.15s var(--ease); }
+.call-btns button:active { transform: scale(0.9); }
+.call-btns img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.call { position: fixed; inset: 0; z-index: 600; background: radial-gradient(900px 700px at 50% 30%, var(--brand-600), #0b1630 80%); color: #fff; display: grid; grid-template-rows: 1fr auto; justify-items: center; padding: calc(40px + env(safe-area-inset-top, 0px)) 20px calc(36px + env(safe-area-inset-bottom, 0px)); overflow: hidden; }
+.call video#callRemote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; display: none; }
+.call.video.live video#callRemote { display: block; }
+.call.voice video#callRemote { position: absolute; width: 1px; height: 1px; opacity: 0; display: block; }
+.call-who { position: relative; z-index: 2; align-self: center; text-align: center; display: grid; justify-items: center; gap: 6px; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); }
+.call.video.live .call-who { align-self: start; margin-top: 4px; }
+.call.video.live .call-who .av, .call.video.live .call-who .avatar { display: none; }
+.call-who h2 { margin: 6px 0 0; font-size: 1.6rem; }
+.call-who p { margin: 0; opacity: 0.9; font-variant-numeric: tabular-nums; }
+.call-who > :first-child { transform: scale(1.8); margin: 26px 0 12px; box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.4); animation: callpulse 1.6s infinite; border-radius: 50%; }
+@keyframes callpulse { 70% { box-shadow: 0 0 0 26px rgba(255, 255, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); } }
+.call.live .call-who > :first-child { animation: none; }
+#callLocal { display: none; position: absolute; z-index: 3; top: calc(16px + env(safe-area-inset-top, 0px)); right: 16px; width: 104px; height: 144px; object-fit: cover; border-radius: 16px; background: #000; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); transform: scaleX(-1); }
+.call.video #callLocal { display: block; }
+.call-ctl { position: relative; z-index: 3; display: flex; gap: 18px; justify-content: center; align-items: center; }
+.cc { width: 64px; height: 64px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); display: grid; place-items: center; color: #fff; }
+.cc svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cc.off { background: #fff; color: #222; }
+.cc.bad { background: #e5484d; }
+.cc.bad svg { fill: currentColor; stroke: none; }
+.cc.good { background: #2fb36a; }
+.cc.good svg { fill: currentColor; stroke: none; }
+.call.incoming .cc { width: 76px; height: 76px; }
+@media (min-width: 900px) { #callLocal { width: 160px; height: 120px; } }
+.call.incoming #callLocal { display: none !important; }

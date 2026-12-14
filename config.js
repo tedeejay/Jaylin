@@ -33,6 +33,10 @@ export const APP = {
   // NOTE: this file is public on GitHub, so treat it as a polite lock, not real security.
   adminPassword: "jay",
 
+  // Optional: a TURN relay helps calls connect on mobile data (free plans exist, e.g. metered.ca "Open Relay").
+  // Leave urls empty to skip. Example: urls: ["turn:global.relay.metered.ca:80"], username: "...", credential: "..."
+  turn: { urls: [], username: "", credential: "" },
+
   appName: "Us",
   maxVideoMB: 100,   // bigger videos are skipped
   imageMaxPx: 2000,  // photos are shrunk to this size before upload (saves space)
