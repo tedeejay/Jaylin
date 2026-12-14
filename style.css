@@ -771,6 +771,8 @@ input[type="search"] { width: 100%; }
 .call.video #callLocal { display: block; }
 .call-ctl { position: relative; z-index: 3; display: flex; gap: 18px; justify-content: center; align-items: center; }
 .cc { width: 64px; height: 64px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); display: grid; place-items: center; color: #fff; }
+.ccw { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ccw small { color: rgba(255,255,255,.85); font-size: .72rem; }
 .cc svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .cc.off { background: #fff; color: #222; }
 .cc.bad { background: #e5484d; }
