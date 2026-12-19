@@ -847,3 +847,11 @@ input[type="search"] { width: 100%; }
 .s-pic i { position: absolute; right: -2px; bottom: -2px; width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; border: 2px solid var(--surface); }
 .s-pic i svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .s-profile a { font-size: .8rem; color: var(--muted); text-decoration: underline; }
+
+/* swipe to reply */
+.msg { position: relative; }
+.msg .bubble { touch-action: pan-y; }
+.msg .bubble.swiping { transition: none !important; }
+.msg .bubble:not(.swiping) { transition: transform .22s var(--ease); }
+.msg::before { content: "↩︎"; position: absolute; left: 10px; top: 50%; transform: translateY(-50%) scale(calc(.5 + var(--sw, 0) / 120)); width: 32px; height: 32px; border-radius: 50%; background: var(--surface-2); color: var(--brand-600); display: grid; place-items: center; font-weight: 800; opacity: calc(var(--sw, 0) / 60); pointer-events: none; }
+.avatar.has-photo { cursor: zoom-in; }
