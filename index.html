@@ -126,14 +126,24 @@
 
   <noscript><p style="padding:2rem;text-align:center">This app needs JavaScript.</p></noscript>
   <script>
+    window.__usLog = [];
+    (function () { var ce = console.error; console.error = function () { try { if (window.__usLog.length < 4) window.__usLog.push(Array.prototype.map.call(arguments, function (a) { return String((a && a.message) || a).slice(0, 160); }).join(" ")); } catch (_) {} return ce.apply(console, arguments); }; })();
     window.addEventListener("error", function (e) { window.__usErr = window.__usErr || String(e.message || e.error) + (e.lineno ? " (line " + e.lineno + ")" : ""); });
     window.addEventListener("unhandledrejection", function (e) { window.__usErr = window.__usErr || String((e.reason && e.reason.message) || e.reason); });
     // Safety net: if the app can't start (a file missing on GitHub, say), don't hang on the splash forever.
     setTimeout(function () {
       var s = document.getElementById("splash");
       if (s && !s.classList.contains("hide")) {
-        s.innerHTML = '<div style="color:#fff;text-align:center;padding:24px;font:600 16px system-ui"><div style="font-size:48px">♥</div><p>Something didn\'t load.<br>Check that every file is uploaded to GitHub, then reload.</p><p style="font:12px monospace;opacity:.85;max-width:300px;margin:0 auto 16px;word-break:break-word">' + String(window.__usErr || "no error reported").replace(/</g, "") + '</p><button onclick="(async function(){try{var k=await caches.keys();await Promise.all(k.map(function(x){return caches.delete(x)}));var r=await navigator.serviceWorker.getRegistrations();await Promise.all(r.map(function(x){return x.unregister()}))}catch(e){}location.reload()})()" style="padding:12px 22px;border-radius:14px;border:0;font-weight:700">Clear cache and reload</button></div>';
+        s.innerHTML = '<div style="color:#fff;text-align:center;padding:24px;font:600 16px system-ui"><div style="font-size:48px">♥</div><p>Something didn\'t load.<br>Check that every file is uploaded to GitHub, then reload.</p><p style="font:12px monospace;opacity:.85;max-width:300px;margin:0 auto 16px;word-break:break-word">' + String(window.__usErr || "no error reported").replace(/</g, "") + '</p><pre id="usDiag" style="font:11px monospace;opacity:.85;max-width:330px;margin:0 auto 16px;white-space:pre-wrap;word-break:break-all;text-align:left">' + String(window.__usLog.join("\n")).replace(/</g, "") + '</pre><button onclick="(async function(){try{var k=await caches.keys();await Promise.all(k.map(function(x){return caches.delete(x)}));var r=await navigator.serviceWorker.getRegistrations();await Promise.all(r.map(function(x){return x.unregister()}))}catch(e){}location.reload()})()" style="padding:12px 22px;border-radius:14px;border:0;font-weight:700">Clear cache and reload</button></div>';
       }
+      (async function () {
+        var out = [], d = document.getElementById("usDiag");
+        for (var f of ["app.js", "app-1.js", "app-2.js"]) {
+          try { var r = await fetch(f + "?d=" + Date.now(), { cache: "no-store" }); var t = await r.text(); out.push(f + " " + r.status + " " + t.length + "b " + t.slice(0, 14).replace(/\s+/g, " ")); }
+          catch (e) { out.push(f + " " + e.message); }
+        }
+        if (d) d.textContent += "\n" + out.join("\n").replace(/</g, "");
+      })();
     }, 9000);
   </script>
   <script type="module" src="app.js"></script>
