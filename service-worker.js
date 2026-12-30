@@ -1,5 +1,5 @@
 /* Us — service worker: offline app shell + push notifications */
-const VERSION = "us-2026-12-29c";
+const VERSION = "us-2026-12-30a";
 const SHELL = [
   "./",
   "index.html",
@@ -43,6 +43,7 @@ self.addEventListener("fetch", (e) => {
   const sameOrigin = url.origin === self.location.origin;
   const sdk = url.hostname === "www.gstatic.com" && url.pathname.startsWith("/firebasejs/");
   if (!sameOrigin && !sdk) return;
+  if (sameOrigin && (url.pathname.includes("/__shared/") || url.pathname.endsWith("version.json") || url.pathname.endsWith(".apk"))) return;
 
   e.respondWith(
     caches.open(VERSION).then(async (cache) => {
